@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vet_pocket/models/care_log.dart';
 import 'package:vet_pocket/models/dose_log.dart';
 import 'package:vet_pocket/models/expense_entry.dart';
+import 'package:vet_pocket/models/feeding_goal.dart';
 import 'package:vet_pocket/models/feeding_log.dart';
 import 'package:vet_pocket/models/food_supply.dart';
 import 'package:vet_pocket/models/medication.dart';
@@ -424,6 +426,153 @@ void main() {
       expect(v1Legacy.feedingLogs, isEmpty);
       expect(v1Legacy.waterLogs, isEmpty);
       expect(v1Legacy.foodSupplies, isEmpty);
+      expect(v1Legacy.feedingGoals, isEmpty);
+      expect(v1Legacy.careLogs, isEmpty);
+    });
+  });
+
+  group('Goals, Nutrition Alerts, Cost-per-Day & Care Logs (v0.2.2–v0.3.0)', () {
+    test('round-trips FeedingGoal and CareLog and computes cost-per-day', () {
+      final goal = FeedingGoal(
+        petId: 'p1',
+        dailyFoodAmount: 2.0,
+        dailyFoodUnit: 'cups',
+        dailyWaterRefills: 2,
+        mealReminderTimes: const ['08:00', '18:00'],
+      );
+      final gBack = FeedingGoal.fromMap(goal.toMap());
+      expect(gBack.hasFoodGoal, isTrue);
+      expect(gBack.mealReminderTimes, ['08:00', '18:00']);
+
+      final care = CareLog(
+        id: 'c1',
+        petId: 'p1',
+        category: CareCategory.litterBox,
+        summary: 'Full litter swap',
+        loggedAt: DateTime(2026, 12, 29, 10, 0),
+      );
+      final cBack = CareLog.fromMap(care.toMap());
+      expect(cBack.category, CareCategory.litterBox);
+      expect(cBack.summary, 'Full litter swap');
+
+      final supply = FoodSupply(
+        id: 'sup-cost',
+        petId: 'p1',
+        name: 'Kibble 28-cup bag',
+        remainingAmount: 14,
+        totalAmount: 28,
+        unit: 'cups',
+        bagCost: 56.0,
+        createdAt: DateTime(2026, 12, 1),
+      );
+      expect(supply.estimatedDaysLeft(2.0), 7);
+      expect(supply.costPerDay(2.0), closeTo(4.0, 0.001));
+    });
+
+    test('triggers refused meal, feeding drop, and missed water alerts accurately', () {
+      final pet = Pet(
+        id: 'p1',
+        name: 'Luna',
+        species: PetSpecies.cat,
+        colorValue: 0xFF2A7B76,
+        createdAt: DateTime(2026, 11, 1),
+      );
+      final now = DateTime(2026, 12, 29, 19, 0);
+      final feedings = <FeedingLog>[
+        // Refused meal 2 hours ago
+        FeedingLog(
+          id: 'f-refused',
+          petId: 'p1',
+          mealType: MealType.dinner,
+          foodName: 'Wet Pate',
+          amount: 1,
+          unit: 'cans',
+          appetite: AppetiteStatus.refused,
+          fedAt: now.subtract(const Duration(hours: 2)),
+        ),
+        // Prior 3 days averaging 2 meals/day -> today has 1 meal (50% <= 70%)
+        for (int d = 1; d <= 3; d++) ...[
+          FeedingLog(
+            id: 'f-$d-am',
+            petId: 'p1',
+            mealType: MealType.breakfast,
+            foodName: 'Wet Pate',
+            amount: 1,
+            unit: 'cans',
+            fedAt: DateTime(2026, 12, 29 - d, 8, 0),
+          ),
+          FeedingLog(
+            id: 'f-$d-pm',
+            petId: 'p1',
+            mealType: MealType.dinner,
+            foodName: 'Wet Pate',
+            amount: 1,
+            unit: 'cans',
+            fedAt: DateTime(2026, 12, 29 - d, 18, 0),
+          ),
+        ],
+      ];
+      final waters = <WaterLog>[
+        for (int d = 1; d <= 3; d++)
+          WaterLog(
+            id: 'w-$d',
+            petId: 'p1',
+            loggedAt: DateTime(2026, 12, 29 - d, 9, 0),
+          ),
+      ];
+
+      final alerts = AppState.computeNutritionAlerts(
+        pet: pet,
+        feedings: feedings,
+        waters: waters,
+        nowOverride: now,
+      );
+      expect(alerts.length, 3);
+      expect(alerts.any((a) => a.title.contains('refused')), isTrue);
+      expect(alerts.any((a) => a.title.contains('Lower feeding')), isTrue);
+      expect(alerts.any((a) => a.title.contains('No water refill')), isTrue);
+    });
+
+    test('round-trips formatVersion 3 BackupBundle with goals and care logs', () {
+      final v3 = BackupBundle(
+        formatVersion: 3,
+        appVersion: '0.3.0',
+        exportedAt: DateTime(2026, 12, 29),
+        ownerName: 'Alex',
+        usePounds: true,
+        pets: const [],
+        medications: const [],
+        doseLogs: const [],
+        vetVisits: const [],
+        vaccinations: const [],
+        weightLogs: const [],
+        symptomLogs: const [],
+        visitPrepItems: const [],
+        expenses: const [],
+        feedingGoals: const [
+          FeedingGoal(
+            petId: 'p1',
+            dailyFoodAmount: 2,
+            dailyFoodUnit: 'cups',
+            dailyWaterRefills: 2,
+            mealReminderTimes: ['08:00'],
+          ),
+        ],
+        careLogs: [
+          CareLog(
+            id: 'c1',
+            petId: 'p1',
+            category: CareCategory.misting,
+            summary: 'Morning mist',
+            loggedAt: DateTime(2026, 12, 29, 8, 0),
+          ),
+        ],
+      );
+      final back = BackupService.decodeBackup(BackupService.encodeBackup(v3));
+      expect(back.formatVersion, 3);
+      expect(back.feedingGoals, hasLength(1));
+      expect(back.careLogs, hasLength(1));
+      expect(AppVersion.tryParse('v0.3.0')!.isNewerThan(AppVersion.tryParse('v0.2.1')!), isTrue);
     });
   });
 }

@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../models/symptom_log.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adherence_heatmap.dart';
@@ -38,6 +39,7 @@ class TodayScreen extends StatelessWidget {
     final upcoming = state.upcomingVisits;
     final dosageAlerts = state.allDosageAlerts;
     final dueVaccines = state.overdueVaccinations;
+    final nutritionAlerts = state.allNutritionAlerts;
     final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
 
     return Scaffold(
@@ -268,7 +270,9 @@ class TodayScreen extends StatelessWidget {
                   child: _TodayDoseTile(item: item),
                 ),
               ),
-            if (dosageAlerts.isNotEmpty || dueVaccines.isNotEmpty) ...[
+            if (dosageAlerts.isNotEmpty ||
+                dueVaccines.isNotEmpty ||
+                nutritionAlerts.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
                 'Health Alerts',
@@ -277,6 +281,41 @@ class TodayScreen extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: 8),
+              ...nutritionAlerts.map((n) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.restaurant_rounded, color: AppColors.amberWarn),
+                      title: Text(
+                        n.title,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(n.message),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          await state.saveSymptomLog(SymptomLog(
+                            id: '',
+                            petId: n.petId,
+                            tags: [n.suggestedSymptomTag],
+                            severity: 2,
+                            notes: n.message,
+                            recordedAt: DateTime.now(),
+                          ));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Logged to Symptom Diary!'),
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text('Log'),
+                      ),
+                    ),
+                  ),
+                );
+              }),
               ...dosageAlerts.map((a) {
                 final pet = state.petById(a.medication.petId);
                 return Padding(

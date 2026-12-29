@@ -8,6 +8,7 @@ import '../models/water_log.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/food_care_dialogs.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
 
@@ -353,7 +354,8 @@ Future<void> showLogWaterDialog(
   notesCtrl.dispose();
 }
 
-/// Modal dialog to add or edit a pantry FoodSupply bag/can/bin.
+/// Modal dialog to add or edit a pantry FoodSupply bag/can/bin (with v0.2.4
+/// bag cost & optional auto-sync to Expenses).
 Future<void> showFoodSupplyDialog(
   BuildContext context, {
   String? initialPetId,
@@ -370,9 +372,13 @@ Future<void> showFoodSupplyDialog(
   final lowCtrl = TextEditingController(
     text: existing != null ? existing.lowThreshold.toString() : '4',
   );
+  final costCtrl = TextEditingController(
+    text: existing?.bagCost != null ? existing!.bagCost!.toStringAsFixed(2) : '',
+  );
   final notesCtrl = TextEditingController(text: existing?.notes ?? '');
   String petId = existing?.petId ?? initialPetId ?? '';
   String unit = existing?.unit ?? 'cups';
+  bool alsoLogExpense = existing == null;
 
   await showDialog<void>(
     context: context,
@@ -451,6 +457,25 @@ Future<void> showFoodSupplyDialog(
               ),
               const SizedBox(height: 10),
               TextField(
+                controller: costCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Bag / Case Cost (\$ opt.)',
+                  hintText: 'e.g., 42.99',
+                  prefixIcon: Icon(Icons.payments_outlined),
+                ),
+              ),
+              if (costCtrl.text.trim().isNotEmpty || existing == null)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: alsoLogExpense,
+                  onChanged: (v) => setLocal(() => alsoLogExpense = v ?? false),
+                  title: const Text(
+                    'Also log cost to Expenses',
+                    style: TextStyle(fontSize: 13.5),
+                  ),
+                ),
+              TextField(
                 controller: notesCtrl,
                 decoration: const InputDecoration(labelText: 'Notes (opt.)'),
               ),
@@ -468,19 +493,25 @@ Future<void> showFoodSupplyDialog(
               final rem = double.tryParse(remCtrl.text.trim()) ?? 0;
               final tot = double.tryParse(totCtrl.text.trim()) ?? rem;
               final low = double.tryParse(lowCtrl.text.trim()) ?? 4;
+              final cost = double.tryParse(costCtrl.text.trim());
               if (name.isEmpty || tot <= 0) return;
-              await state.saveFoodSupply(FoodSupply(
-                id: existing?.id ?? '',
-                petId: petId,
-                name: name,
-                remainingAmount: rem.clamp(0.0, 999999.0),
-                totalAmount: tot,
-                unit: unit,
-                lowThreshold: low,
-                lastRefilledAt: existing?.lastRefilledAt ?? DateTime.now(),
-                notes: notesCtrl.text.trim(),
-                createdAt: existing?.createdAt ?? DateTime.now(),
-              ));
+              await state.saveFoodSupply(
+                FoodSupply(
+                  id: existing?.id ?? '',
+                  petId: petId,
+                  name: name,
+                  remainingAmount: rem.clamp(0.0, 999999.0),
+                  totalAmount: tot,
+                  unit: unit,
+                  lowThreshold: low,
+                  bagCost: cost,
+                  openedAt: existing?.openedAt ?? DateTime.now(),
+                  lastRefilledAt: existing?.lastRefilledAt ?? DateTime.now(),
+                  notes: notesCtrl.text.trim(),
+                  createdAt: existing?.createdAt ?? DateTime.now(),
+                ),
+                alsoLogExpense: alsoLogExpense && cost != null && cost > 0,
+              );
               if (ctx.mounted) Navigator.of(ctx).pop();
             },
             child: const Text('Save'),
@@ -493,6 +524,7 @@ Future<void> showFoodSupplyDialog(
   remCtrl.dispose();
   totCtrl.dispose();
   lowCtrl.dispose();
+  costCtrl.dispose();
   notesCtrl.dispose();
 }
 
@@ -522,18 +554,34 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
     final supplies = _petFilterId == null
         ? state.foodSupplies
         : state.foodSuppliesForPet(_petFilterId!);
+    final cares = _petFilterId == null
+        ? state.careLogs
+        : state.careLogsForPet(_petFilterId!);
+
+    final goalPetId = _petFilterId ?? (state.pets.isNotEmpty ? state.pets.first.id : null);
+    final goal = goalPetId != null ? state.feedingGoalForPet(goalPetId) : null;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       initialIndex: widget.initialTab,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Food & Water'),
+          title: const Text('Food, Water & Care'),
+          actions: [
+            if (goalPetId != null)
+              IconButton(
+                tooltip: 'Daily Goals & Meal Reminders',
+                icon: const Icon(Icons.flag_outlined),
+                onPressed: () => showFeedingGoalDialog(context, petId: goalPetId),
+              ),
+          ],
           bottom: const TabBar(
+            isScrollable: false,
             tabs: [
-              Tab(text: 'Feedings', icon: Icon(Icons.restaurant_rounded, size: 18)),
-              Tab(text: 'Water', icon: Icon(Icons.water_drop_rounded, size: 18)),
-              Tab(text: 'Supplies', icon: Icon(Icons.inventory_2_outlined, size: 18)),
+              Tab(text: 'Food', icon: Icon(Icons.restaurant_rounded, size: 17)),
+              Tab(text: 'Water', icon: Icon(Icons.water_drop_rounded, size: 17)),
+              Tab(text: 'Pantry', icon: Icon(Icons.inventory_2_outlined, size: 17)),
+              Tab(text: 'Care', icon: Icon(Icons.cleaning_services_outlined, size: 17)),
             ],
           ),
         ),
@@ -569,6 +617,49 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                   ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
                     children: [
+                      if (goal != null && goal.hasFoodGoal) ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Daily Goal (${state.petById(goal.petId)?.name ?? 'Pet'})',
+                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      '${state.todayFoodAmountForPet(goal.petId, goal.dailyFoodUnit).toStringAsFixed(1)} / ${goal.dailyFoodAmount} ${goal.dailyFoodUnit}',
+                                      style: TextStyle(
+                                        color: cs.primary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(99),
+                                  child: LinearProgressIndicator(
+                                    value: (state.todayFoodAmountForPet(
+                                              goal.petId,
+                                              goal.dailyFoodUnit,
+                                            ) /
+                                            goal.dailyFoodAmount)
+                                        .clamp(0.0, 1.0),
+                                    minHeight: 7,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       Row(
                         children: [
                           Expanded(
@@ -665,6 +756,46 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                   ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
                     children: [
+                      if (goal != null && goal.hasWaterGoal) ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Text(
+                                      'Daily Water Refill Goal',
+                                      style: TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      '${state.todayWaterCountForPet(goal.petId)} / ${goal.dailyWaterRefills} refills',
+                                      style: TextStyle(
+                                        color: cs.primary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(99),
+                                  child: LinearProgressIndicator(
+                                    value: (state.todayWaterCountForPet(goal.petId) /
+                                            goal.dailyWaterRefills)
+                                        .clamp(0.0, 1.0),
+                                    minHeight: 7,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       FilledButton.icon(
                         onPressed: () => showLogWaterDialog(
                           context,
@@ -718,7 +849,7 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                     ],
                   ),
 
-                  // ---- PANTRY SUPPLIES ----
+                  // ---- PANTRY SUPPLIES (with v0.2.4 cost-per-day) ----
                   ListView(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
                     children: [
@@ -736,7 +867,7 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                           icon: Icons.inventory_2_outlined,
                           title: 'No food supplies tracked yet',
                           message:
-                              'Add kibble bags, cans, or treats to see low-stock alerts and auto-deduct when you log a meal.',
+                              'Add kibble bags, cans, or treats to see low-stock alerts, cost-per-day estimates, and auto-deduct meals.',
                           actionLabel: 'Add Supply',
                           onAction: () => showFoodSupplyDialog(
                             context,
@@ -746,6 +877,15 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                       else
                         ...supplies.map((s) {
                           final pet = s.petId.isEmpty ? null : state.petById(s.petId);
+                          final linkedGoal = pet != null ? state.feedingGoalForPet(pet.id) : null;
+                          final dailyUse = (linkedGoal != null &&
+                                  linkedGoal.hasFoodGoal &&
+                                  linkedGoal.dailyFoodUnit.toLowerCase() == s.unit.toLowerCase())
+                              ? linkedGoal.dailyFoodAmount
+                              : 0.0;
+                          final daysLeft = s.estimatedDaysLeft(dailyUse);
+                          final cpd = s.costPerDay(dailyUse);
+
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: Card(
@@ -771,7 +911,8 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                                   ),
                                                 ),
                                                 Text(
-                                                  '${pet != null ? pet.name : 'Shared'} • ${s.remainingLabel}',
+                                                  '${pet != null ? pet.name : 'Shared'} • ${s.remainingLabel}'
+                                                  '${s.bagCost != null ? ' • \$${s.bagCost!.toStringAsFixed(2)}' : ''}',
                                                   style: TextStyle(
                                                     color: cs.onSurfaceVariant,
                                                     fontSize: 13,
@@ -788,6 +929,24 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                           ),
                                         ],
                                       ),
+                                      if (daysLeft != null || cpd != null) ...[
+                                        const SizedBox(height: 6),
+                                        Wrap(
+                                          spacing: 6,
+                                          children: [
+                                            if (daysLeft != null)
+                                              StatusBadge(
+                                                label: '~$daysLeft days left',
+                                                tone: BadgeTone.info,
+                                              ),
+                                            if (cpd != null)
+                                              StatusBadge(
+                                                label: '\$${cpd.toStringAsFixed(2)}/day',
+                                                tone: BadgeTone.neutral,
+                                              ),
+                                          ],
+                                        ),
+                                      ],
                                       const SizedBox(height: 10),
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(99),
@@ -807,7 +966,11 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                         children: [
                                           TextButton.icon(
                                             onPressed: () async {
-                                              await state.restockFoodSupply(s);
+                                              await state.restockFoodSupply(
+                                                s,
+                                                alsoLogExpense:
+                                                    s.bagCost != null && s.bagCost! > 0,
+                                              );
                                               if (context.mounted) {
                                                 ScaffoldMessenger.of(context).showSnackBar(
                                                   SnackBar(content: Text('Restocked ${s.name}!')),
@@ -825,6 +988,66 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                       ),
                                     ],
                                   ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+
+                  // ---- CARE & HABITAT MAINTENANCE (v0.2.5) ----
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => showLogCareDialog(
+                          context,
+                          initialPetId: _petFilterId,
+                        ),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Log Care / Maintenance'),
+                      ),
+                      const SizedBox(height: 12),
+                      if (cares.isEmpty)
+                        EmptyStateCard(
+                          icon: Icons.cleaning_services_outlined,
+                          title: 'No care logs yet',
+                          message:
+                              'Log walks/potty breaks, litter box swaps, reptile misting, aquarium water changes, or grooming.',
+                          actionLabel: 'Log Care',
+                          onAction: () => showLogCareDialog(
+                            context,
+                            initialPetId: _petFilterId,
+                          ),
+                        )
+                      else
+                        ...cares.map((c) {
+                          final pet = state.petById(c.petId);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Card(
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: cs.primaryContainer,
+                                  child: Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    color: cs.primary,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  c.summary,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: Text(
+                                  '${pet?.name ?? 'Pet'} • ${c.category.label} • '
+                                  '${DateFormat('MMM d, h:mm a').format(c.loggedAt)}'
+                                  '${c.notes.isNotEmpty ? '\n${c.notes}' : ''}',
+                                ),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                                  onPressed: () => state.deleteCareLog(c.id),
                                 ),
                               ),
                             ),

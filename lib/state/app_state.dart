@@ -4,8 +4,10 @@ import 'package:uuid/uuid.dart';
 
 import '../data/app_database.dart';
 import '../data/sample_data.dart';
+import '../models/care_log.dart';
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
+import '../models/feeding_goal.dart';
 import '../models/feeding_log.dart';
 import '../models/food_supply.dart';
 import '../models/medication.dart';
@@ -54,6 +56,20 @@ class DosageAlert {
     final sign = percentChange >= 0 ? '+' : '';
     return '${medication.name}: weight shifted $sign${percentChange.toStringAsFixed(0)}% since prescribed — check dosage with vet';
   }
+}
+
+class NutritionAlert {
+  final String petId;
+  final String title;
+  final String message;
+  final String suggestedSymptomTag;
+
+  const NutritionAlert({
+    required this.petId,
+    required this.title,
+    required this.message,
+    required this.suggestedSymptomTag,
+  });
 }
 
 class AppState extends ChangeNotifier {
@@ -108,6 +124,8 @@ class AppState extends ChangeNotifier {
   List<FeedingLog> _feedingLogs = [];
   List<WaterLog> _waterLogs = [];
   List<FoodSupply> _foodSupplies = [];
+  List<FeedingGoal> _feedingGoals = [];
+  List<CareLog> _careLogs = [];
 
   // Getters
   bool get isInitialized => _isInitialized;
@@ -145,6 +163,8 @@ class AppState extends ChangeNotifier {
   List<FeedingLog> get feedingLogs => List.unmodifiable(_feedingLogs);
   List<WaterLog> get waterLogs => List.unmodifiable(_waterLogs);
   List<FoodSupply> get foodSupplies => List.unmodifiable(_foodSupplies);
+  List<FeedingGoal> get feedingGoals => List.unmodifiable(_feedingGoals);
+  List<CareLog> get careLogs => List.unmodifiable(_careLogs);
 
   String get todayKey => DoseLog.formatDateKey(DateTime.now());
 
@@ -208,6 +228,7 @@ class AppState extends ChangeNotifier {
         pets: _pets,
         medications: _medications,
         visits: _vetVisits,
+        feedingGoals: _feedingGoals,
       );
     } catch (_) {}
   }
@@ -225,6 +246,8 @@ class AppState extends ChangeNotifier {
     _feedingLogs = await _db.getFeedingLogs();
     _waterLogs = await _db.getWaterLogs();
     _foodSupplies = await _db.getFoodSupplies();
+    _feedingGoals = await _db.getFeedingGoals();
+    _careLogs = await _db.getCareLogs();
     notifyListeners();
   }
 
@@ -816,6 +839,13 @@ class AppState extends ChangeNotifier {
         await addIfNew('Discuss $label (severity ${s.severity}/5)', 'symptom');
       }
     }
+    for (final alert in computeNutritionAlerts(
+      pet: pet,
+      feedings: feedingLogsForPet(pet.id),
+      waters: waterLogsForPet(pet.id),
+    )) {
+      await addIfNew('${alert.title}: ${alert.message}', 'symptom');
+    }
 
     if (added > 0) await reloadAll();
     return added;
@@ -912,23 +942,47 @@ class AppState extends ChangeNotifier {
     await reloadAll();
   }
 
-  Future<void> saveFoodSupply(FoodSupply supply) async {
+  Future<void> saveFoodSupply(
+    FoodSupply supply, {
+    bool alsoLogExpense = false,
+  }) async {
     final toSave = supply.id.isEmpty ? supply.copyWith(id: _uuid.v4()) : supply;
     await _db.upsertFoodSupply(toSave);
+    if (alsoLogExpense && toSave.bagCost != null && toSave.bagCost! > 0) {
+      final expensePetId = toSave.petId.isNotEmpty
+          ? toSave.petId
+          : (_pets.isNotEmpty ? _pets.first.id : '');
+      if (expensePetId.isNotEmpty) {
+        await _db.upsertExpense(ExpenseEntry(
+          id: _uuid.v4(),
+          petId: expensePetId,
+          category: ExpenseCategory.supplies,
+          title: 'Food supply: ${toSave.name}',
+          amount: toSave.bagCost!,
+          date: DateTime.now(),
+          notes: toSave.remainingLabel,
+        ));
+      }
+    }
     await reloadAll();
   }
 
-  Future<void> restockFoodSupply(FoodSupply supply, {double? amount}) async {
+  Future<void> restockFoodSupply(
+    FoodSupply supply, {
+    double? amount,
+    double? restockCost,
+    bool alsoLogExpense = false,
+  }) async {
     final newRem = amount ?? supply.totalAmount;
     final newTotal = newRem > supply.totalAmount ? newRem : supply.totalAmount;
-    await _db.upsertFoodSupply(
-      supply.copyWith(
-        remainingAmount: newRem,
-        totalAmount: newTotal,
-        lastRefilledAt: DateTime.now(),
-      ),
+    final updated = supply.copyWith(
+      remainingAmount: newRem,
+      totalAmount: newTotal,
+      bagCost: restockCost ?? supply.bagCost,
+      openedAt: DateTime.now(),
+      lastRefilledAt: DateTime.now(),
     );
-    await reloadAll();
+    await saveFoodSupply(updated, alsoLogExpense: alsoLogExpense);
   }
 
   Future<void> deleteFoodSupply(String id) async {
@@ -936,9 +990,135 @@ class AppState extends ChangeNotifier {
     await reloadAll();
   }
 
-  // ---- Backup & Restore (v0.1.5 / v0.2.1 formatVersion 2) ----
+  // ---- Feeding Goals & Meal Reminders (v0.2.2) ----
+  FeedingGoal feedingGoalForPet(String petId) {
+    for (final g in _feedingGoals) {
+      if (g.petId == petId) return g;
+    }
+    return FeedingGoal(petId: petId);
+  }
+
+  double todayFoodAmountForPet(String petId, String unit) {
+    final norm = unit.trim().toLowerCase();
+    return _feedingLogs
+        .where((f) =>
+            f.petId == petId &&
+            _isToday(f.fedAt) &&
+            f.unit.trim().toLowerCase() == norm)
+        .fold(0.0, (s, f) => s + f.amount);
+  }
+
+  int todayWaterCountForPet(String petId) =>
+      _waterLogs.where((w) => w.petId == petId && _isToday(w.loggedAt)).length;
+
+  Future<void> saveFeedingGoal(FeedingGoal goal) async {
+    await _db.upsertFeedingGoal(goal);
+    await reloadAll();
+    await _syncNotificationsSafe();
+  }
+
+  // ---- Appetite & Hydration Shift Alerts (v0.2.3) ----
+  static List<NutritionAlert> computeNutritionAlerts({
+    required Pet pet,
+    required List<FeedingLog> feedings,
+    required List<WaterLog> waters,
+    DateTime? nowOverride,
+  }) {
+    final now = nowOverride ?? DateTime.now();
+    final alerts = <NutritionAlert>[];
+
+    // 1. Any refused meal in the last 48 hours
+    final recentCutoff = now.subtract(const Duration(hours: 48));
+    final refused = feedings
+        .where((f) =>
+            f.appetite == AppetiteStatus.refused &&
+            f.fedAt.isAfter(recentCutoff))
+        .toList();
+    if (refused.isNotEmpty) {
+      alerts.add(NutritionAlert(
+        petId: pet.id,
+        title: '${pet.name} refused a meal',
+        message:
+            '${refused.length} refused meal${refused.length == 1 ? '' : 's'} in the last 48h (${refused.first.foodName}).',
+        suggestedSymptomTag: 'Appetite change',
+      ));
+    }
+
+    // 2. Compare today's feeding count against the prior 7-day average (when >= 3 prior active days)
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final priorWeekStart = todayStart.subtract(const Duration(days: 7));
+    final priorFeedings = feedings
+        .where((f) => f.fedAt.isAfter(priorWeekStart) && f.fedAt.isBefore(todayStart))
+        .toList();
+    final priorActiveDays = priorFeedings
+        .map((f) => DoseLog.formatDateKey(f.fedAt))
+        .toSet()
+        .length;
+    if (priorActiveDays >= 3 && now.hour >= 18) {
+      final avgPerDay = priorFeedings.length / priorActiveDays;
+      final todayCount = feedings.where((f) => !f.fedAt.isBefore(todayStart)).length;
+      if (avgPerDay > 0 && todayCount <= avgPerDay * 0.7) {
+        alerts.add(NutritionAlert(
+          petId: pet.id,
+          title: 'Lower feeding count for ${pet.name}',
+          message:
+              'Logged $todayCount meal${todayCount == 1 ? '' : 's'} today vs. ${avgPerDay.toStringAsFixed(1)}/day avg.',
+          suggestedSymptomTag: 'Appetite change',
+        ));
+      }
+    }
+
+    // 3. Water refill drop check (past 1 PM when 7-day average >= 1/day)
+    final priorWaters = waters
+        .where((w) => w.loggedAt.isAfter(priorWeekStart) && w.loggedAt.isBefore(todayStart))
+        .toList();
+    final priorWaterDays = priorWaters
+        .map((w) => DoseLog.formatDateKey(w.loggedAt))
+        .toSet()
+        .length;
+    final todayWater = waters.where((w) => !w.loggedAt.isBefore(todayStart)).length;
+    if (priorWaterDays >= 3 && now.hour >= 13 && todayWater == 0) {
+      alerts.add(NutritionAlert(
+        petId: pet.id,
+        title: 'No water refill logged for ${pet.name}',
+        message: 'Check bowl freshness — usually refilled daily.',
+        suggestedSymptomTag: 'Water change',
+      ));
+    }
+
+    return alerts;
+  }
+
+  List<NutritionAlert> get allNutritionAlerts {
+    final out = <NutritionAlert>[];
+    for (final pet in _pets) {
+      out.addAll(computeNutritionAlerts(
+        pet: pet,
+        feedings: feedingLogsForPet(pet.id),
+        waters: waterLogsForPet(pet.id),
+      ));
+    }
+    return out;
+  }
+
+  // ---- Care & Habitat Maintenance Logs (v0.2.5) ----
+  List<CareLog> careLogsForPet(String petId) =>
+      _careLogs.where((c) => c.petId == petId).toList();
+
+  Future<void> saveCareLog(CareLog log) async {
+    final toSave = log.id.isEmpty ? log.copyWith(id: _uuid.v4()) : log;
+    await _db.upsertCareLog(toSave);
+    await reloadAll();
+  }
+
+  Future<void> deleteCareLog(String id) async {
+    await _db.deleteCareLog(id);
+    await reloadAll();
+  }
+
+  // ---- Backup & Restore (v0.3.0 formatVersion 3) ----
   BackupBundle buildBackupBundle() => BackupBundle(
-        formatVersion: 2,
+        formatVersion: 3,
         appVersion: AppConstants.appVersion,
         exportedAt: DateTime.now(),
         ownerName: _ownerName,
@@ -955,6 +1135,8 @@ class AppState extends ChangeNotifier {
         feedingLogs: _feedingLogs,
         waterLogs: _waterLogs,
         foodSupplies: _foodSupplies,
+        feedingGoals: _feedingGoals,
+        careLogs: _careLogs,
       );
 
   Future<void> restoreFromBackup(
@@ -994,11 +1176,17 @@ class AppState extends ChangeNotifier {
     for (final fs in bundle.foodSupplies) {
       await _db.upsertFoodSupply(fs);
     }
+    for (final g in bundle.feedingGoals) {
+      await _db.upsertFeedingGoal(g);
+    }
     for (final f in bundle.feedingLogs) {
       await _db.upsertFeedingLog(f);
     }
     for (final wt in bundle.waterLogs) {
       await _db.upsertWaterLog(wt);
+    }
+    for (final c in bundle.careLogs) {
+      await _db.upsertCareLog(c);
     }
     if (bundle.ownerName.isNotEmpty) {
       await setOwnerProfile(name: bundle.ownerName, usePounds: bundle.usePounds);

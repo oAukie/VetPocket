@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../models/feeding_goal.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/vet_visit.dart';
@@ -14,6 +15,7 @@ class NotificationService {
   static const String doseChannelId = 'vetpocket_doses';
   static const String visitChannelId = 'vetpocket_visits';
   static const String refillChannelId = 'vetpocket_refills';
+  static const String mealChannelId = 'vetpocket_meals';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -83,7 +85,7 @@ class NotificationService {
     await _plugin.show(
       id: 999001,
       title: 'VetPocket Reminders Active',
-      body: 'Dose, vet visit, and low-refill alerts are ready on this device.',
+      body: 'Dose, meal, vet visit, and low-refill alerts are ready on this device.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           doseChannelId,
@@ -103,6 +105,7 @@ class NotificationService {
     required List<Pet> pets,
     required List<Medication> medications,
     required List<VetVisit> visits,
+    List<FeedingGoal> feedingGoals = const [],
   }) async {
     await initialize();
     if (!_initialized) return 0;
@@ -173,7 +176,62 @@ class NotificationService {
       }
     }
 
-    // 2. Vet visit reminders (24h and 2h before)
+    // 2. Daily meal reminders from FeedingGoals (v0.2.2)
+    int mealIdx = 0;
+    for (final goal in feedingGoals) {
+      final petName = petNames[goal.petId] ?? 'your pet';
+      for (final slot in goal.mealReminderTimes) {
+        final parts = slot.split(':');
+        if (parts.length != 2) continue;
+        final rawHour = int.tryParse(parts[0]);
+        final rawMin = int.tryParse(parts[1]);
+        if (rawHour == null || rawMin == null) continue;
+        final (hour, minute) = adjustForQuietHours(
+          hour: rawHour,
+          minute: rawMin,
+          quietStartHour: quietStartHour,
+          quietEndHour: quietEndHour,
+        );
+        var nextFire = tz.TZDateTime(
+          tz.local,
+          now.year,
+          now.month,
+          now.day,
+          hour,
+          minute,
+        );
+        if (nextFire.isBefore(now)) {
+          nextFire = nextFire.add(const Duration(days: 1));
+        }
+        try {
+          await _plugin.zonedSchedule(
+            id: 4000 + mealIdx,
+            title: 'Feeding & water check for $petName',
+            body: goal.hasFoodGoal
+                ? 'Daily goal: ${goal.dailyFoodAmount} ${goal.dailyFoodUnit}'
+                : 'Time for a meal and fresh water check!',
+            scheduledDate: nextFire,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            matchDateTimeComponents: DateTimeComponents.time,
+            notificationDetails: const NotificationDetails(
+              android: AndroidNotificationDetails(
+                mealChannelId,
+                'Feeding & Water Reminders',
+                channelDescription: 'Daily reminders for pet meals and fresh water',
+                importance: Importance.defaultImportance,
+                priority: Priority.defaultPriority,
+              ),
+            ),
+          );
+          mealIdx++;
+          scheduledCount++;
+        } catch (e) {
+          debugPrint('Meal schedule failed: $e');
+        }
+      }
+    }
+
+    // 3. Vet visit reminders (24h and 2h before)
     int visitIdx = 0;
     for (final visit in visits) {
       if (!visit.isUpcoming) continue;
@@ -227,7 +285,7 @@ class NotificationService {
       }
     }
 
-    // 3. Low-refill morning summary (at quietEndHour + 1, capped at 9:00)
+    // 4. Low-refill morning summary (at quietEndHour + 1, capped at 10:00)
     final lowMeds = medications.where((m) => m.isLowRefill).toList();
     if (lowMeds.isNotEmpty) {
       final names = lowMeds.take(3).map((m) => m.name).join(', ');

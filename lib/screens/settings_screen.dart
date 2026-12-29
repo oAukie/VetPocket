@@ -23,11 +23,11 @@ class SettingsScreen extends StatelessWidget {
     ('0.1.5', 'Pet Sitter Handoff Card & local JSON backup/restore', true),
     ('0.2.0', 'Major update: PDF vet health summary, heatmap, search & polish', true),
     ('0.2.1', 'Food & water refill tracker, meal amounts, repeat & pantry stock', true),
-    ('0.2.2', 'Daily feeding & water goals + meal reminder notifications (planned)', false),
-    ('0.2.3', 'Appetite/hydration shift alerts & auto vet prep link (planned)', false),
-    ('0.2.4', 'Pantry bag cost-per-day calculator & expense auto-sync (planned)', false),
-    ('0.2.5', 'Potty, litter box & habitat/tank maintenance log (planned)', false),
-    ('0.3.0', 'Major update: Custom app icon, nutrition PDF & sitter meal card', false),
+    ('0.2.2', 'Daily feeding & water goals + meal reminder notifications', true),
+    ('0.2.3', 'Appetite/hydration shift alerts & auto vet prep link', true),
+    ('0.2.4', 'Pantry bag cost-per-day calculator & expense auto-sync', true),
+    ('0.2.5', 'Potty, litter box & habitat/tank maintenance log', true),
+    ('0.3.0', 'Major update: Custom app icon, nutrition PDF & sitter meal card', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -410,6 +410,64 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   const Divider(),
+                ],
+                if (state.lastUpdateResult?.status == UpdateCheckStatus.authRequired ||
+                    (state.githubUpdateToken.isEmpty &&
+                        state.customUpdateFeedUrl.isEmpty)) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.amberSoft,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.amberWarn.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.lock_outline_rounded,
+                                  color: AppColors.amberWarn, size: 18),
+                              SizedBox(width: 6),
+                              Text(
+                                'Private GitHub Repo Setup',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: Color(0xFF8C4C0E),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'oAukie/VetPocket is private, so GitHub blocks unauthenticated update checks. Either add a read-only fine-grained token below (Contents: Read-only), or make the repo public for zero-setup auto-updates.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF7D4510),
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () => _showUpdateSourceDialog(context),
+                              icon: const Icon(Icons.key_rounded, size: 16),
+                              label: const Text('Set Up Token'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
                 ListTile(
                   leading: state.checkingUpdates

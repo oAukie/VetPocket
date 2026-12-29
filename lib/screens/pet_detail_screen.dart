@@ -387,6 +387,8 @@ class PetDetailScreen extends StatelessWidget {
     final feedings = state.feedingLogsForPet(pet.id);
     final waters = state.waterLogsForPet(pet.id);
     final supplies = state.foodSuppliesForPet(pet.id);
+    final feedingGoal = state.feedingGoalForPet(pet.id);
+    final careLogs = state.careLogsForPet(pet.id);
 
     return DefaultTabController(
       length: 5,
@@ -410,6 +412,11 @@ class PetDetailScreen extends StatelessWidget {
                     symptoms: symptoms,
                     visits: visits,
                     dosageAlerts: dosageAlerts.map((a) => a.message).toList(),
+                    feedings: feedings,
+                    waters: waters,
+                    foodSupplies: supplies,
+                    feedingGoal: feedingGoal,
+                    careLogs: careLogs,
                   );
                 } catch (e) {
                   if (context.mounted) {
@@ -425,6 +432,16 @@ class PetDetailScreen extends StatelessWidget {
               icon: const Icon(Icons.share_outlined),
               onPressed: () {
                 final lastMeal = state.lastFeedingForPet(pet.id);
+                final lowSup = supplies.where((s) => s.isLow).toList();
+                final goalParts = <String>[
+                  if (feedingGoal.hasFoodGoal)
+                    '${feedingGoal.dailyFoodAmount} ${feedingGoal.dailyFoodUnit}/day',
+                  if (feedingGoal.hasWaterGoal)
+                    '${feedingGoal.dailyWaterRefills} water refills/day',
+                  if (feedingGoal.mealReminderTimes.isNotEmpty)
+                    'at ${feedingGoal.mealReminderTimes.join(', ')}',
+                ];
+                final lastCare = careLogs.isNotEmpty ? careLogs.first : null;
                 showHandoffSheet(
                   context,
                   pet: pet,
@@ -434,6 +451,13 @@ class PetDetailScreen extends StatelessWidget {
                   formattedWeight: state.formatWeight(state.currentWeightKgForPet(pet)),
                   feedingSummary: lastMeal != null
                       ? '${lastMeal.foodName} — ${lastMeal.amountLabel} (${lastMeal.mealType.label})'
+                      : '',
+                  feedingGoalLine: goalParts.join(' • '),
+                  pantryAlertLine: lowSup.isNotEmpty
+                      ? 'Low on ${lowSup.map((s) => s.name).join(', ')}'
+                      : '',
+                  careNotesLine: lastCare != null
+                      ? 'Last: ${lastCare.category.label} — ${lastCare.summary}'
                       : '',
                 );
               },

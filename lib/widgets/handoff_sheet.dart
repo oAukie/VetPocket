@@ -14,6 +14,9 @@ Future<void> showHandoffSheet(
   required String ownerName,
   required String formattedWeight,
   String feedingSummary = '',
+  String feedingGoalLine = '',
+  String pantryAlertLine = '',
+  String careNotesLine = '',
 }) {
   final summary = HandoffService.buildCareSummary(
     pet: pet,
@@ -22,6 +25,9 @@ Future<void> showHandoffSheet(
     ownerName: ownerName,
     formattedWeight: formattedWeight,
     feedingSummary: feedingSummary,
+    feedingGoalLine: feedingGoalLine,
+    pantryAlertLine: pantryAlertLine,
+    careNotesLine: careNotesLine,
   );
 
   return showModalBottomSheet<void>(

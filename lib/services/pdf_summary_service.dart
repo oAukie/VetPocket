@@ -3,12 +3,17 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../models/care_log.dart';
 import '../models/dose_log.dart';
+import '../models/feeding_goal.dart';
+import '../models/feeding_log.dart';
+import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
+import '../models/water_log.dart';
 import '../models/weight_log.dart';
 import '../theme/app_theme.dart';
 
@@ -24,6 +29,11 @@ class PdfSummaryService {
     required List<SymptomLog> symptoms,
     required List<VetVisit> visits,
     required List<String> dosageAlerts,
+    List<FeedingLog> feedings = const [],
+    List<WaterLog> waters = const [],
+    List<FoodSupply> foodSupplies = const [],
+    FeedingGoal? feedingGoal,
+    List<CareLog> careLogs = const [],
   }) async {
     final doc = pw.Document();
     final dateFmt = DateFormat('MMM d, y');
@@ -153,6 +163,54 @@ class PdfSummaryService {
               headerDecoration: pw.BoxDecoration(color: teal),
               cellStyle: const pw.TextStyle(fontSize: 9),
             ),
+          if (feedingGoal != null &&
+              (feedingGoal.hasFoodGoal || feedingGoal.hasWaterGoal || feedings.isNotEmpty || waters.isNotEmpty)) ...[
+            _sectionTitle('Nutrition & Hydration Summary', teal),
+            if (feedingGoal.hasFoodGoal || feedingGoal.hasWaterGoal)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 4),
+                child: pw.Text(
+                  'Daily Targets: '
+                  '${feedingGoal.hasFoodGoal ? '${feedingGoal.dailyFoodAmount} ${feedingGoal.dailyFoodUnit}/day' : 'No food target'}'
+                  ' • '
+                  '${feedingGoal.hasWaterGoal ? '${feedingGoal.dailyWaterRefills} water refills/day' : 'No water target'}',
+                  style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+                ),
+              ),
+            if (feedings.isNotEmpty)
+              pw.TableHelper.fromTextArray(
+                headers: ['Date', 'Meal', 'Food', 'Amount', 'Appetite'],
+                data: feedings
+                    .take(8)
+                    .map((f) => [
+                          dateFmt.format(f.fedAt),
+                          f.mealType.label,
+                          f.foodName,
+                          f.amountLabel,
+                          f.appetite.label,
+                        ])
+                    .toList(),
+                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9, color: PdfColors.white),
+                headerDecoration: pw.BoxDecoration(color: teal),
+                cellStyle: const pw.TextStyle(fontSize: 9),
+              ),
+            if (waters.isNotEmpty)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 5),
+                child: pw.Text(
+                  'Recent Water Refills (${waters.length}): Last logged ${dateFmt.format(waters.first.loggedAt)} — ${waters.first.action}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+            if (foodSupplies.isNotEmpty)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 3),
+                child: pw.Text(
+                  'Pantry Stock: ${foodSupplies.map((s) => '${s.name} (${s.remainingLabel})').join(', ')}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+          ],
           _sectionTitle('Vaccinations (${vaccinations.length})', teal),
           if (vaccinations.isEmpty)
             pw.Text('No vaccination records logged.', style: const pw.TextStyle(fontSize: 10))
@@ -198,6 +256,24 @@ class PdfSummaryService {
                         s.tags.join(', '),
                         '${s.severity}/5 (${s.severityLabel})',
                         s.notes,
+                      ])
+                  .toList(),
+              headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9, color: PdfColors.white),
+              headerDecoration: pw.BoxDecoration(color: teal),
+              cellStyle: const pw.TextStyle(fontSize: 9),
+            ),
+          ],
+          if (careLogs.isNotEmpty) ...[
+            _sectionTitle('Care & Maintenance Log', teal),
+            pw.TableHelper.fromTextArray(
+              headers: ['Date', 'Category', 'Summary', 'Notes'],
+              data: careLogs
+                  .take(8)
+                  .map((c) => [
+                        dateFmt.format(c.loggedAt),
+                        c.category.label,
+                        c.summary,
+                        c.notes,
                       ])
                   .toList(),
               headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9, color: PdfColors.white),

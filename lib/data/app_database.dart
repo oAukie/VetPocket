@@ -1,8 +1,10 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/care_log.dart';
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
+import '../models/feeding_goal.dart';
 import '../models/feeding_log.dart';
 import '../models/food_supply.dart';
 import '../models/medication.dart';
@@ -15,7 +17,7 @@ import '../models/water_log.dart';
 import '../models/weight_log.dart';
 
 class AppDatabase {
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String dbName = 'vetpocket.db';
 
   AppDatabase._();
@@ -39,12 +41,14 @@ class AppDatabase {
         await _createV3Tables(db);
         await _createV4Tables(db);
         await _createV5Tables(db);
+        await _createV6Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _createV2Tables(db);
         if (oldVersion < 3) await _createV3Tables(db);
         if (oldVersion < 4) await _createV4Tables(db);
         if (oldVersion < 5) await _createV5Tables(db);
+        if (oldVersion < 6) await _createV6Tables(db);
       },
     );
     return _db!;
@@ -241,6 +245,39 @@ class AppDatabase {
         action TEXT NOT NULL DEFAULT 'Refilled',
         amount_oz REAL,
         bowl_cleaned INTEGER NOT NULL DEFAULT 0,
+        logged_at TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static Future<void> _createV6Tables(Database db) async {
+    // Safely add v0.2.4 cost-per-day columns to existing v5 food_supplies tables.
+    try {
+      await db.execute('ALTER TABLE food_supplies ADD COLUMN bag_cost REAL');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE food_supplies ADD COLUMN opened_at TEXT');
+    } catch (_) {}
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS feeding_goals (
+        pet_id TEXT PRIMARY KEY,
+        daily_food_amount REAL NOT NULL DEFAULT 0,
+        daily_food_unit TEXT NOT NULL DEFAULT 'cups',
+        daily_water_refills INTEGER NOT NULL DEFAULT 0,
+        meal_reminder_times TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS care_logs (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        summary TEXT NOT NULL DEFAULT '',
         logged_at TEXT NOT NULL,
         notes TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
@@ -459,6 +496,35 @@ class AppDatabase {
     await db.delete('water_logs', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Feeding Goals (v0.2.2) ----
+  Future<List<FeedingGoal>> getFeedingGoals() async {
+    final db = await database;
+    final rows = await db.query('feeding_goals');
+    return rows.map(FeedingGoal.fromMap).toList();
+  }
+
+  Future<void> upsertFeedingGoal(FeedingGoal goal) async {
+    final db = await database;
+    await db.insert('feeding_goals', goal.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  // ---- Care Logs (v0.2.5) ----
+  Future<List<CareLog>> getCareLogs({int limit = 1000}) async {
+    final db = await database;
+    final rows = await db.query('care_logs', orderBy: 'logged_at DESC', limit: limit);
+    return rows.map(CareLog.fromMap).toList();
+  }
+
+  Future<void> upsertCareLog(CareLog log) async {
+    final db = await database;
+    await db.insert('care_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteCareLog(String id) async {
+    final db = await database;
+    await db.delete('care_logs', where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---- Utility ----
   Future<void> clearAllData() async {
     final db = await database;
@@ -468,6 +534,8 @@ class AppDatabase {
       await txn.delete('symptom_logs');
       await txn.delete('weight_logs');
       await txn.delete('vaccinations');
+      await txn.delete('care_logs');
+      await txn.delete('feeding_goals');
       await txn.delete('feeding_logs');
       await txn.delete('water_logs');
       await txn.delete('food_supplies');

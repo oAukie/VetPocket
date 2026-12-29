@@ -13,6 +13,9 @@ class HandoffService {
     required String ownerName,
     required String formattedWeight,
     String feedingSummary = '',
+    String feedingGoalLine = '',
+    String pantryAlertLine = '',
+    String careNotesLine = '',
   }) {
     final buf = StringBuffer();
     final activeMeds = medications.where((m) => m.isActive).toList();
@@ -36,9 +39,24 @@ class HandoffService {
       }
     }
 
-    if (feedingSummary.trim().isNotEmpty) {
-      buf.writeln('\n🍽️ FEEDING');
-      buf.writeln('• ${feedingSummary.trim()}');
+    if (feedingSummary.trim().isNotEmpty ||
+        feedingGoalLine.trim().isNotEmpty ||
+        pantryAlertLine.trim().isNotEmpty) {
+      buf.writeln('\n🍽️ FEEDING & WATER');
+      if (feedingGoalLine.trim().isNotEmpty) {
+        buf.writeln('• Daily Goal: ${feedingGoalLine.trim()}');
+      }
+      if (feedingSummary.trim().isNotEmpty) {
+        buf.writeln('• Latest Meal: ${feedingSummary.trim()}');
+      }
+      if (pantryAlertLine.trim().isNotEmpty) {
+        buf.writeln('• Pantry Alert: ${pantryAlertLine.trim()}');
+      }
+    }
+
+    if (careNotesLine.trim().isNotEmpty) {
+      buf.writeln('\n🧼 CARE & HABITAT');
+      buf.writeln('• ${careNotesLine.trim()}');
     }
 
     buf.writeln('\n💊 ACTIVE MEDICATIONS (${activeMeds.length})');
