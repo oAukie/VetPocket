@@ -118,16 +118,25 @@ void main() {
   group('AppVersion & UpdateService', () {
     test('orders pre-release and stable versions accurately', () {
       final beta = AppVersion.tryParse('v0.1.0-beta')!;
+      final beta2 = AppVersion.tryParse('v0.1.0-beta.2')!;
       final stable010 = AppVersion.tryParse('0.1.0')!;
       final v011 = AppVersion.tryParse('v0.1.1')!;
       final v015 = AppVersion.tryParse('0.1.5')!;
       final v020 = AppVersion.tryParse('v0.2.0')!;
 
-      expect(stable010.isNewerThan(beta), isTrue);
+      expect(beta2.isNewerThan(beta), isTrue);
+      expect(stable010.isNewerThan(beta2), isTrue);
       expect(v011.isNewerThan(stable010), isTrue);
       expect(v015.isNewerThan(v011), isTrue);
       expect(v020.isNewerThan(v015), isTrue);
       expect(beta.isNewerThan(v011), isFalse);
+    });
+
+    test('formats and converts pet weights cleanly in lb and kg', () {
+      final state = AppState();
+      final kg = state.weightInputToKg('22.0462');
+      expect(kg, closeTo(10.0, 0.001));
+      expect(state.formatWeight(10.0), '22.0 lb');
     });
 
     test('selects newest compatible APK release from GitHub Releases payload', () {

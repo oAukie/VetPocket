@@ -12,7 +12,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   static const _roadmap = [
-    ('0.1.0-beta', 'Foundation: Tutorial, Pets, Meds, Vet Visits, Emergency Card, Auto-Update', true),
+    ('0.1.0-beta.2', 'Foundation: Fresh Personalization Setup, Pets, Meds, Visits, Emergency Card, Auto-Update', true),
     ('0.1.1', 'Local dose & vet appointment notification reminders', false),
     ('0.1.2', 'Vaccinations, weight chart & 10% weight-change dosage alert', false),
     ('0.1.3', 'Symptom & behavior diary with photo notes', false),
@@ -34,6 +34,45 @@ class SettingsScreen extends StatelessWidget {
         SnackBar(content: Text(result.message)),
       );
     }
+  }
+
+  Future<void> _showPersonalizeDialog(BuildContext context) async {
+    final state = context.read<AppState>();
+    final nameCtrl = TextEditingController(text: state.ownerName);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Your Name'),
+        content: TextField(
+          controller: nameCtrl,
+          textCapitalization: TextCapitalization.words,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'What should VetPocket call you?',
+            hintText: 'e.g., Alex',
+            prefixIcon: Icon(Icons.person_outline_rounded),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await state.setOwnerProfile(
+                name: nameCtrl.text,
+                usePounds: state.usePounds,
+              );
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
   }
 
   Future<void> _showUpdateSourceDialog(BuildContext context) async {
@@ -153,6 +192,58 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Personalization',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.person_outline_rounded, color: cs.primary),
+                  title: const Text('Your Name'),
+                  subtitle: Text(
+                    state.ownerName.isNotEmpty
+                        ? state.ownerName
+                        : 'Tap to personalize your greeting',
+                  ),
+                  trailing: const Icon(Icons.edit_outlined, size: 20),
+                  onTap: () => _showPersonalizeDialog(context),
+                ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.monitor_weight_outlined, color: cs.primary),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Text(
+                          'Weight Unit',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: true, label: Text('lb')),
+                          ButtonSegment(value: false, label: Text('kg')),
+                        ],
+                        selected: {state.usePounds},
+                        onSelectionChanged: (sel) => state.setOwnerProfile(
+                          name: state.ownerName,
+                          usePounds: sel.first,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 18),

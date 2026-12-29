@@ -29,6 +29,8 @@ class TodayDoseItem {
 class AppState extends ChangeNotifier {
   static const String _kOnboardingKey = 'onboarding_complete_v1';
   static const String _kThemeModeKey = 'theme_mode_v1';
+  static const String _kOwnerNameKey = 'owner_name_v1';
+  static const String _kUsePoundsKey = 'use_pounds_v1';
   static const String _kAutoCheckUpdatesKey = 'auto_check_updates_v1';
   static const String _kIncludePreReleasesKey = 'include_prereleases_v1';
   static const String _kGithubTokenKey = 'github_update_token_v1';
@@ -42,6 +44,8 @@ class AppState extends ChangeNotifier {
   bool _isInitialized = false;
   bool _onboardingComplete = false;
   ThemeMode _themeMode = ThemeMode.system;
+  String _ownerName = '';
+  bool _usePounds = true;
 
   bool _autoCheckUpdates = true;
   bool _includePreReleases = true;
@@ -59,6 +63,33 @@ class AppState extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
   bool get onboardingComplete => _onboardingComplete;
   ThemeMode get themeMode => _themeMode;
+  String get ownerName => _ownerName;
+  bool get usePounds => _usePounds;
+  String get weightUnitLabel => _usePounds ? 'lb' : 'kg';
+
+  String formatWeight(double? weightKg) {
+    if (weightKg == null) return 'Not recorded';
+    if (_usePounds) {
+      final lb = weightKg * 2.20462;
+      return '${lb.toStringAsFixed(lb < 1 ? 2 : 1)} lb';
+    }
+    return '${weightKg.toStringAsFixed(weightKg < 1 ? 3 : 1)} kg';
+  }
+
+  double? weightInputToKg(String raw) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null || parsed <= 0) return null;
+    return _usePounds ? (parsed / 2.20462) : parsed;
+  }
+
+  String weightKgToInput(double? weightKg) {
+    if (weightKg == null) return '';
+    if (_usePounds) {
+      final lb = weightKg * 2.20462;
+      return lb.toStringAsFixed(lb < 1 ? 2 : 1);
+    }
+    return weightKg.toStringAsFixed(weightKg < 1 ? 3 : 1);
+  }
 
   bool get autoCheckUpdates => _autoCheckUpdates;
   bool get includePreReleases => _includePreReleases;
@@ -88,6 +119,8 @@ class AppState extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
+    _ownerName = prefs.getString(_kOwnerNameKey) ?? '';
+    _usePounds = prefs.getBool(_kUsePoundsKey) ?? true;
     _autoCheckUpdates = prefs.getBool(_kAutoCheckUpdatesKey) ?? true;
     _includePreReleases = prefs.getBool(_kIncludePreReleasesKey) ?? true;
     _githubUpdateToken = prefs.getString(_kGithubTokenKey) ?? '';
@@ -96,6 +129,18 @@ class AppState extends ChangeNotifier {
     _lastUpdateCheck = lastIso != null ? DateTime.tryParse(lastIso) : null;
     await reloadAll();
     _isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<void> setOwnerProfile({
+    required String name,
+    required bool usePounds,
+  }) async {
+    _ownerName = name.trim();
+    _usePounds = usePounds;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kOwnerNameKey, _ownerName);
+    await prefs.setBool(_kUsePoundsKey, _usePounds);
     notifyListeners();
   }
 
@@ -186,12 +231,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> completeOnboarding({bool loadSampleData = false}) async {
-    if (loadSampleData && _pets.isEmpty) {
+  Future<void> completeOnboarding({
+    bool loadSampleData = false,
+    String? ownerName,
+    bool? usePounds,
+    bool? autoCheckUpdates,
+    Pet? firstPet,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (ownerName != null) {
+      _ownerName = ownerName.trim();
+      await prefs.setString(_kOwnerNameKey, _ownerName);
+    }
+    if (usePounds != null) {
+      _usePounds = usePounds;
+      await prefs.setBool(_kUsePoundsKey, _usePounds);
+    }
+    if (autoCheckUpdates != null) {
+      _autoCheckUpdates = autoCheckUpdates;
+      await prefs.setBool(_kAutoCheckUpdatesKey, _autoCheckUpdates);
+    }
+    if (firstPet != null) {
+      final toSave = firstPet.id.isEmpty ? firstPet.copyWith(id: _uuid.v4()) : firstPet;
+      await _db.upsertPet(toSave);
+      await reloadAll();
+    } else if (loadSampleData && _pets.isEmpty) {
       await loadDemoData();
     }
     _onboardingComplete = true;
-    final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kOnboardingKey, true);
     notifyListeners();
   }

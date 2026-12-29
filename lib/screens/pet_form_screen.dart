@@ -42,8 +42,9 @@ class _PetFormScreenState extends State<PetFormScreen> {
     final e = widget.existing;
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _breedCtrl = TextEditingController(text: e?.breed ?? '');
+    final state = context.read<AppState>();
     _weightCtrl = TextEditingController(
-      text: e?.weightKg != null ? e!.weightKg.toString() : '',
+      text: state.weightKgToInput(e?.weightKg),
     );
     _microchipCtrl = TextEditingController(text: e?.microchipId ?? '');
     _allergiesCtrl = TextEditingController(text: e?.allergies.join(', ') ?? '');
@@ -101,7 +102,8 @@ class _PetFormScreenState extends State<PetFormScreen> {
     if (!_formKey.currentState!.validate() || _saving) return;
     setState(() => _saving = true);
 
-    final weight = double.tryParse(_weightCtrl.text.trim());
+    final state = context.read<AppState>();
+    final weight = state.weightInputToKg(_weightCtrl.text);
     final pet = Pet(
       id: widget.existing?.id ?? '',
       name: _nameCtrl.text.trim(),
@@ -239,9 +241,9 @@ class _PetFormScreenState extends State<PetFormScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: _weightCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Weight (kg)',
-                      hintText: 'e.g., 4.5',
+                    decoration: InputDecoration(
+                      labelText: 'Weight (${context.watch<AppState>().weightUnitLabel})',
+                      hintText: context.watch<AppState>().usePounds ? 'e.g., 12.5' : 'e.g., 4.5',
                     ),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   ),

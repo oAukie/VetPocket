@@ -17,11 +17,12 @@ class TodayScreen extends StatelessWidget {
 
   const TodayScreen({super.key, required this.onNavigateTab});
 
-  String _greeting() {
+  String _greeting(String ownerName) {
     final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
+    final base = hour < 12
+        ? 'Good morning'
+        : (hour < 17 ? 'Good afternoon' : 'Good evening');
+    return ownerName.trim().isNotEmpty ? '$base, ${ownerName.trim()}' : base;
   }
 
   @override
@@ -39,7 +40,7 @@ class TodayScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _greeting(),
+              _greeting(state.ownerName),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,

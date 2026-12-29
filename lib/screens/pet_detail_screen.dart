@@ -92,8 +92,7 @@ class PetDetailScreen extends StatelessWidget {
                                 StatusBadge(label: pet.ageLabel),
                                 if (pet.weightKg != null)
                                   StatusBadge(
-                                    label:
-                                        '${pet.weightKg!.toStringAsFixed(pet.weightKg! < 1 ? 3 : 1)} kg',
+                                    label: state.formatWeight(pet.weightKg),
                                     tone: BadgeTone.info,
                                   ),
                               ],

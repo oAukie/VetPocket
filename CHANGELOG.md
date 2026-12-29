@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-beta.2 (build 2)
+- Fixed first launch to always start **completely fresh** (no pre-loaded sample pets unless explicitly requested from **Settings → Load Sample Pets**).
+- Rebuilt the 5-step onboarding into a guided **Personalization Setup**: asks for your name (used for personalized greetings on the Today tab), preferred weight unit (`lb` / `kg`), auto-update preference, and an optional form to add your own first pet right away.
+- Added **Settings → Personalization** to edit your name or switch between `lb` and `kg` anytime.
+
 ## 0.1.0-beta (build 1)
 - Initial sideloadable Android APK beta release of **VetPocket**.
 - Added 5-slide informative onboarding tutorial with replay option in Settings and optional sample pets (Milo, Cleo, Pip).
