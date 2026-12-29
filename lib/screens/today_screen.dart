@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/adherence_heatmap.dart';
 import '../widgets/emergency_card_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
+import 'expenses_screen.dart';
 import 'med_form_screen.dart';
+import 'pet_detail_screen.dart';
 import 'pet_form_screen.dart';
 import 'visit_form_screen.dart';
 
@@ -32,6 +35,8 @@ class TodayScreen extends StatelessWidget {
     final todayItems = state.todaySchedule;
     final lowRefills = state.lowRefillMedications;
     final upcoming = state.upcomingVisits;
+    final dosageAlerts = state.allDosageAlerts;
+    final dueVaccines = state.overdueVaccinations;
     final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
 
     return Scaffold(
@@ -77,37 +82,69 @@ class TodayScreen extends StatelessWidget {
               total: state.todayTotalCount,
               petCount: state.pets.length,
               upcomingCount: upcoming.length,
-              lowRefillCount: lowRefills.length,
+              alertCount: lowRefills.length + dueVaccines.length + dosageAlerts.length,
             ),
-            const SizedBox(height: 16),
-            _QuickActionsRow(
-              onAddPet: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const PetFormScreen()),
-              ),
-              onAddMed: () {
-                if (state.pets.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Add a pet first before adding medicine.')),
-                  );
-                  return;
-                }
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const MedFormScreen()),
-                );
-              },
-              onAddVisit: () {
-                if (state.pets.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Add a pet first before adding a vet visit.')),
-                  );
-                  return;
-                }
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const VisitFormScreen()),
-                );
-              },
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _QuickActionChip(
+                    icon: Icons.pets_rounded,
+                    label: 'Pet',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PetFormScreen()),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _QuickActionChip(
+                    icon: Icons.medication_rounded,
+                    label: 'Med',
+                    onTap: () {
+                      if (state.pets.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Add a pet first before adding medicine.')),
+                        );
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const MedFormScreen()),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _QuickActionChip(
+                    icon: Icons.event_rounded,
+                    label: 'Visit',
+                    onTap: () {
+                      if (state.pets.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Add a pet first before adding a vet visit.')),
+                        );
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const VisitFormScreen()),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _QuickActionChip(
+                    icon: Icons.payments_outlined,
+                    label: 'Costs',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
             Row(
               children: [
                 Text(
@@ -158,8 +195,76 @@ class TodayScreen extends StatelessWidget {
                   child: _TodayDoseTile(item: item),
                 ),
               ),
+            if (dosageAlerts.isNotEmpty || dueVaccines.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Health Alerts',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              ...dosageAlerts.map((a) {
+                final pet = state.petById(a.medication.petId);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.scale_rounded, color: AppColors.amberWarn),
+                      title: Text(
+                        '${pet?.name ?? 'Pet'} • ${a.medication.name}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(a.message),
+                      trailing: const StatusBadge(label: 'Dosage', tone: BadgeTone.warning),
+                      onTap: pet == null
+                          ? null
+                          : () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => PetDetailScreen(petId: pet.id),
+                                ),
+                              ),
+                    ),
+                  ),
+                );
+              }),
+              ...dueVaccines.take(3).map((v) {
+                final pet = state.petById(v.petId);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.vaccines_outlined,
+                        color: v.isOverdue ? AppColors.coralAlert : AppColors.amberWarn,
+                      ),
+                      title: Text(
+                        '${pet?.name ?? 'Pet'} • ${v.name}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        v.nextDueDate != null
+                            ? 'Due ${DateFormat('MMM d, y').format(v.nextDueDate!)}'
+                            : v.dueStatusLabel,
+                      ),
+                      trailing: StatusBadge(
+                        label: v.dueStatusLabel,
+                        tone: v.isOverdue ? BadgeTone.danger : BadgeTone.warning,
+                      ),
+                      onTap: pet == null
+                          ? null
+                          : () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => PetDetailScreen(petId: pet.id),
+                                ),
+                              ),
+                    ),
+                  ),
+                );
+              }),
+            ],
             if (lowRefills.isNotEmpty) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Text(
@@ -175,34 +280,19 @@ class TodayScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
               ...lowRefills.take(3).map((med) {
                 final pet = state.petById(med.petId);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Card(
                     child: ListTile(
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.amberSoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.inventory_2_outlined,
-                          color: AppColors.amberWarn,
-                        ),
-                      ),
+                      leading: const Icon(Icons.inventory_2_outlined, color: AppColors.amberWarn),
                       title: Text(
                         '${med.name}${pet != null ? ' • ${pet.name}' : ''}',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(med.remainingLabel),
-                      trailing: const StatusBadge(
-                        label: 'Low',
-                        tone: BadgeTone.warning,
-                      ),
+                      trailing: const StatusBadge(label: 'Low', tone: BadgeTone.warning),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => MedFormScreen(existing: med),
@@ -213,7 +303,11 @@ class TodayScreen extends StatelessWidget {
                 );
               }),
             ],
-            const SizedBox(height: 18),
+            if (state.pets.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              AdherenceHeatmap(countsByDay: state.doseCountsByDay(days: 28)),
+            ],
+            const SizedBox(height: 16),
             Row(
               children: [
                 Text(
@@ -229,7 +323,6 @@ class TodayScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
             if (upcoming.isEmpty)
               Card(
                 child: ListTile(
@@ -269,14 +362,14 @@ class _AdherenceHeroCard extends StatelessWidget {
   final int total;
   final int petCount;
   final int upcomingCount;
-  final int lowRefillCount;
+  final int alertCount;
 
   const _AdherenceHeroCard({
     required this.given,
     required this.total,
     required this.petCount,
     required this.upcomingCount,
-    required this.lowRefillCount,
+    required this.alertCount,
   });
 
   @override
@@ -332,7 +425,7 @@ class _AdherenceHeroCard extends StatelessWidget {
               children: [
                 Text(
                   total == 0
-                      ? 'Ready to track'
+                      ? 'All caught up'
                       : given == total
                           ? 'All doses done today!'
                           : '${total - given} dose${total - given == 1 ? '' : 's'} remaining today',
@@ -344,12 +437,12 @@ class _AdherenceHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Wrap(
-                  spacing: 12,
+                  spacing: 10,
                   runSpacing: 6,
                   children: [
                     _MiniMetric(label: 'Pets', value: '$petCount'),
                     _MiniMetric(label: 'Visits', value: '$upcomingCount'),
-                    _MiniMetric(label: 'Refills', value: '$lowRefillCount'),
+                    _MiniMetric(label: 'Alerts', value: '$alertCount'),
                   ],
                 ),
               ],
@@ -387,49 +480,6 @@ class _MiniMetric extends StatelessWidget {
   }
 }
 
-class _QuickActionsRow extends StatelessWidget {
-  final VoidCallback onAddPet;
-  final VoidCallback onAddMed;
-  final VoidCallback onAddVisit;
-
-  const _QuickActionsRow({
-    required this.onAddPet,
-    required this.onAddMed,
-    required this.onAddVisit,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _QuickActionChip(
-            icon: Icons.pets_rounded,
-            label: 'Add Pet',
-            onTap: onAddPet,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _QuickActionChip(
-            icon: Icons.medication_rounded,
-            label: 'Add Med',
-            onTap: onAddMed,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _QuickActionChip(
-            icon: Icons.event_rounded,
-            label: 'Add Visit',
-            onTap: onAddVisit,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _QuickActionChip extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -449,14 +499,14 @@ class _QuickActionChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
           child: Column(
             children: [
-              Icon(icon, color: cs.primary, size: 22),
+              Icon(icon, color: cs.primary, size: 21),
               const SizedBox(height: 4),
               Text(
                 label,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -510,8 +560,7 @@ class _TodayDoseTile extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
-                              decoration:
-                                  given ? TextDecoration.lineThrough : null,
+                              decoration: given ? TextDecoration.lineThrough : null,
                               color: given ? cs.onSurfaceVariant : null,
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -527,10 +576,7 @@ class _TodayDoseTile extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       '${item.pet.name} • ${item.medication.dosage}',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: cs.onSurfaceVariant,
-                      ),
+                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                     ),
                     if (given)
                       Padding(

@@ -1,21 +1,21 @@
 # VetPocket
 
-**VetPocket** is a warm, offline-first Android app for tracking your pets' **medicines**, **dose history**, **vet visits**, and **emergency safety info** — distributed directly as a sideloadable APK (no app store or account required).
+**VetPocket** is a warm, offline-first Android app for tracking your pets' **medicines**, **dose history**, **vaccinations**, **weights**, **symptoms & photos**, **vet visits**, **expenses**, and **emergency safety info** — distributed directly as a sideloadable APK.
 
-## Current Version: `v0.1.0-beta`
+## Current Version: `v0.2.0` (build 8)
 
-See [ROADMAP.md](ROADMAP.md) for the full `0.1.0-beta → 0.1.1 → 0.1.2 → 0.1.3 → 0.1.4 → 0.1.5 → 0.2.0` plan, and [CHANGELOG.md](CHANGELOG.md) for release notes.
+All milestones from **`v0.1.0-beta`** through **`v0.1.1` → `v0.1.5` → `v0.2.0`** are complete! See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
-## Key Features in v0.1.0-beta
-- **Guided Onboarding Tutorial** — Informative 5-slide intro explaining daily checklists, vet visits, safety alerts, and offline privacy. Replay anytime from Settings.
-- **Multi-Pet & All Species** — Track dogs, cats, birds, reptiles, small pets, fish, horses, and more with color tags, age calculation, weight, and microchip IDs.
-- **Unified Today Checklist** — One place for all pets' daily meds with timestamped dose logs (prevents double-dosing!), undo support, and a daily adherence ring.
-- **Medicine Safety Checks** — Live warning banner if a medicine name overlaps with a pet's recorded allergies or "Do Not Give" items.
-- **Refill Countdowns** — Tracks doses remaining with estimated days left and low-refill alerts.
-- **Vet Visit Tracker** — Upcoming & past timelines with clinic, vet name, cost, notes, and one-tap completion.
-- **Emergency Card** — Fast-access modal with microchip ID, allergies, active medications, and tap-to-call buttons for your ER and primary vet.
-- **Light, Dark & System Themes** — Calm, rounded Material 3 UI in soft teal & sage green.
-- **100% Offline** — Local SQLite database; zero accounts, ads, or cloud tracking.
+## Feature Highlights (`v0.2.0`)
+- **Fresh Personalized Onboarding** — Always starts clean; asks your name, `lb`/`kg` preference, auto-update toggle, and optional first pet.
+- **Unified Today Dashboard** — Daily adherence ring, one-tap timestamped dose checklist (prevents double-dosing), Health Alerts (overdue vaccines & ≥10% weight-change dosage shifts), Refill Alerts, and **28-Day Dose Adherence Heatmap**.
+- **Local Reminders (`v0.1.1`)** — Daily dose reminders, 24h & 2h vet appointment alerts, low-refill alerts, configurable **Quiet Hours**, and test notification button.
+- **Vaccines, Weight Chart & Dosage Alert (`v0.1.2`)** — Due-date badges, custom-painted weight trend chart (`lb`/`kg`), and automatic warning when weight shifts ≥10% from prescribed weight.
+- **Symptom & Behavior Diary (`v0.1.3`)** — Multi-species tags, 1–5 severity slider, and private camera/gallery photo notes.
+- **Vet Visit Prep Checklist & Expenses (`v0.1.4`)** — Auto-fills questions from overdue vaccines, low refills, dosage alerts, and 30-day symptoms; records vet answers; tracks total vet/medicine/supply spend by category.
+- **Pet Sitter Handoff & Local Backup (`v0.1.5`)** — One-tap copy/share care summary and offline JSON Backup/Restore (Merge or Replace).
+- **PDF Vet Health Summary (`v0.2.0`)** — Printable/shareable PDF report with profile, safety alerts, meds, vaccines, weights, symptoms, visits, and emergency contacts.
+- **Search, Themes & Auto-Update** — Instant search on Meds & Visits, Light/Dark/System Material 3 themes, and built-in GitHub Releases APK updater.
 
 ## Build the Android APK
 
@@ -23,8 +23,5 @@ See [ROADMAP.md](ROADMAP.md) for the full `0.1.0-beta → 0.1.1 → 0.1.2 → 0.
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release
+flutter build apk --release --build-name=0.2.0 --build-number=8
 ```
-
-The built APK will be located at:
-`build/app/outputs/flutter-apk/app-release.apk`

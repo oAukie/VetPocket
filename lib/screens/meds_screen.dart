@@ -18,19 +18,27 @@ class MedsScreen extends StatefulWidget {
 
 class _MedsScreenState extends State<MedsScreen> {
   MedicationStatus? _filterStatus;
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final cs = Theme.of(context).colorScheme;
-    final meds = _filterStatus == null
+    final byStatus = _filterStatus == null
         ? state.medications
         : state.medications.where((m) => m.status == _filterStatus).toList();
+    final q = _query.trim().toLowerCase();
+    final meds = q.isEmpty
+        ? byStatus
+        : byStatus.where((m) {
+            final petName = (state.petById(m.petId)?.name ?? '').toLowerCase();
+            return m.name.toLowerCase().contains(q) ||
+                m.dosage.toLowerCase().contains(q) ||
+                petName.contains(q);
+          }).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Medicines'),
-      ),
+      appBar: AppBar(title: const Text('Medicines')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           if (state.pets.isEmpty) {
@@ -48,6 +56,17 @@ class _MedsScreenState extends State<MedsScreen> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search medicines or pets...',
+                prefixIcon: Icon(Icons.search_rounded),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -96,6 +115,10 @@ class _MedsScreenState extends State<MedsScreen> {
                     itemBuilder: (context, index) {
                       final med = meds[index];
                       final pet = state.petById(med.petId);
+                      final hasDosageAlert = pet != null &&
+                          state
+                              .dosageAlertsForPet(pet)
+                              .any((a) => a.medication.id == med.id);
                       final maxRefill = (med.refillThreshold ?? 5) * 2.5;
                       final ratio = med.remainingDoses == null
                           ? null
@@ -162,6 +185,12 @@ class _MedsScreenState extends State<MedsScreen> {
                                           icon: Icons.schedule_rounded,
                                           tone: BadgeTone.primary,
                                         )),
+                                    if (hasDosageAlert)
+                                      const StatusBadge(
+                                        label: 'Check dosage w/ vet',
+                                        icon: Icons.scale_rounded,
+                                        tone: BadgeTone.warning,
+                                      ),
                                     if (med.frequency == 'As needed' && med.isActive)
                                       ActionChip(
                                         avatar: const Icon(Icons.add_task_rounded, size: 16),
@@ -181,19 +210,15 @@ class _MedsScreenState extends State<MedsScreen> {
                                 ),
                                 if (ratio != null) ...[
                                   const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Text(
-                                        med.remainingLabel,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: med.isLowRefill
-                                              ? AppColors.amberWarn
-                                              : cs.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    med.remainingLabel,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: med.isLowRefill
+                                          ? AppColors.amberWarn
+                                          : cs.onSurfaceVariant,
+                                    ),
                                   ),
                                   const SizedBox(height: 5),
                                   ClipRRect(

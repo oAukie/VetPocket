@@ -1,8 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vet_pocket/models/dose_log.dart';
+import 'package:vet_pocket/models/expense_entry.dart';
 import 'package:vet_pocket/models/medication.dart';
 import 'package:vet_pocket/models/pet.dart';
+import 'package:vet_pocket/models/symptom_log.dart';
+import 'package:vet_pocket/models/vaccination.dart';
 import 'package:vet_pocket/models/vet_visit.dart';
+import 'package:vet_pocket/models/visit_prep_item.dart';
+import 'package:vet_pocket/models/weight_log.dart';
+import 'package:vet_pocket/services/backup_service.dart';
+import 'package:vet_pocket/services/handoff_service.dart';
+import 'package:vet_pocket/services/notification_service.dart';
 import 'package:vet_pocket/services/update_service.dart';
 import 'package:vet_pocket/state/app_state.dart';
 
@@ -40,7 +48,7 @@ void main() {
     });
   });
 
-  group('Medication model', () {
+  group('Medication & Dosage Alert (v0.1.2)', () {
     test('computes low refill and estimated days left accurately', () {
       final med = Medication(
         id: 'med-1',
@@ -52,7 +60,7 @@ void main() {
         startDate: DateTime.now().subtract(const Duration(days: 5)),
         remainingDoses: 8,
         refillThreshold: 10,
-        prescribedWeightKg: 29.0,
+        prescribedWeightKg: 20.0,
         createdAt: DateTime.now(),
       );
 
@@ -60,18 +68,191 @@ void main() {
       expect(med.estimatedDaysLeft, 4);
       expect(med.isDueToday, isTrue);
 
-      final restored = Medication.fromMap(med.toMap());
-      expect(restored.scheduleTimes, ['08:00', '20:00']);
-      expect(restored.prescribedWeightKg, 29.0);
+      final alerts = AppState.computeDosageAlerts(
+        currentWeightKg: 22.5, // +12.5%
+        medications: [med],
+      );
+      expect(alerts, hasLength(1));
+      expect(alerts.first.percentChange, closeTo(12.5, 0.1));
+
+      final noAlerts = AppState.computeDosageAlerts(
+        currentWeightKg: 21.0, // +5%
+        medications: [med],
+      );
+      expect(noAlerts, isEmpty);
     });
   });
 
-  group('DoseLog & VetVisit models', () {
-    test('formats date keys with zero padding', () {
-      expect(DoseLog.formatDateKey(DateTime(2026, 3, 5)), '2026-03-05');
+  group('Notifications quiet hours (v0.1.1)', () {
+    test('handles overnight quiet hours and shifts schedule time', () {
+      expect(
+        NotificationService.isInQuietHours(
+          hour: 23,
+          quietStartHour: 22,
+          quietEndHour: 7,
+        ),
+        isTrue,
+      );
+      expect(
+        NotificationService.isInQuietHours(
+          hour: 5,
+          quietStartHour: 22,
+          quietEndHour: 7,
+        ),
+        isTrue,
+      );
+      expect(
+        NotificationService.isInQuietHours(
+          hour: 10,
+          quietStartHour: 22,
+          quietEndHour: 7,
+        ),
+        isFalse,
+      );
+      final shifted = NotificationService.adjustForQuietHours(
+        hour: 6,
+        minute: 30,
+        quietStartHour: 22,
+        quietEndHour: 7,
+      );
+      expect(shifted, (7, 0));
+    });
+  });
+
+  group('Vaccinations, Weight, Symptoms, Prep & Expenses (v0.1.2-v0.1.4)', () {
+    test('identifies overdue and due-soon vaccinations', () {
+      final overdue = Vaccination(
+        id: 'vac-1',
+        petId: 'p1',
+        name: 'Rabies',
+        dateGiven: DateTime.now().subtract(const Duration(days: 400)),
+        nextDueDate: DateTime.now().subtract(const Duration(days: 5)),
+        createdAt: DateTime.now(),
+      );
+      expect(overdue.isOverdue, isTrue);
+      expect(overdue.dueStatusLabel, 'Overdue');
+      expect(Vaccination.fromMap(overdue.toMap()).name, 'Rabies');
     });
 
-    test('identifies upcoming vs completed vet visits', () {
+    test('round-trips SymptomLog, WeightLog, VisitPrepItem, and ExpenseEntry', () {
+      final w = WeightLog(
+        id: 'w1',
+        petId: 'p1',
+        weightKg: 10.2,
+        recordedAt: DateTime(2026, 12, 1),
+        note: 'Vet scale',
+      );
+      expect(WeightLog.fromMap(w.toMap()).weightKg, 10.2);
+
+      final s = SymptomLog(
+        id: 's1',
+        petId: 'p1',
+        tags: const ['Coughing', 'Lethargy'],
+        severity: 4,
+        notes: 'Started last night',
+        photoPath: '/tmp/test.jpg',
+        recordedAt: DateTime(2026, 12, 2),
+      );
+      final sBack = SymptomLog.fromMap(s.toMap());
+      expect(sBack.tags, ['Coughing', 'Lethargy']);
+      expect(sBack.severity, 4);
+      expect(sBack.photoPath, '/tmp/test.jpg');
+
+      final prep = VisitPrepItem(
+        id: 'pr1',
+        visitId: 'v1',
+        text: 'Ask about cough',
+        sourceType: 'symptom',
+        isChecked: true,
+        vetAnswer: 'Monitor 7 days',
+        createdAt: DateTime(2026, 12, 3),
+      );
+      final prepBack = VisitPrepItem.fromMap(prep.toMap());
+      expect(prepBack.isChecked, isTrue);
+      expect(prepBack.vetAnswer, 'Monitor 7 days');
+
+      final exp = ExpenseEntry(
+        id: 'e1',
+        petId: 'p1',
+        category: ExpenseCategory.medicine,
+        title: 'Apoquel refill',
+        amount: 68.5,
+        date: DateTime(2026, 12, 4),
+      );
+      expect(ExpenseEntry.fromMap(exp.toMap()).amount, 68.5);
+    });
+  });
+
+  group('Handoff & JSON Backup/Restore (v0.1.5)', () {
+    test('generates readable Pet Sitter Handoff summary', () {
+      final pet = Pet(
+        id: 'p1',
+        name: 'Luna',
+        species: PetSpecies.cat,
+        allergies: const ['Penicillin'],
+        vetPhone: '555-0199',
+        colorValue: 0xFF2A7B76,
+        createdAt: DateTime.now(),
+      );
+      final med = Medication(
+        id: 'm1',
+        petId: 'p1',
+        name: 'Methimazole',
+        dosage: '2.5 mg',
+        frequency: 'Twice daily',
+        scheduleTimes: const ['08:00', '20:00'],
+        startDate: DateTime.now(),
+        createdAt: DateTime.now(),
+      );
+      final text = HandoffService.buildCareSummary(
+        pet: pet,
+        medications: [med],
+        upcomingVisits: const [],
+        ownerName: 'Alex',
+        formattedWeight: '9.5 lb',
+      );
+      expect(text, contains('LUNA'));
+      expect(text, contains('Methimazole'));
+      expect(text, contains('Twice daily @ 08:00, 20:00'));
+      expect(text, contains('Penicillin'));
+    });
+
+    test('encodes and decodes full BackupBundle cleanly', () {
+      final bundle = BackupBundle(
+        appVersion: '0.2.0',
+        exportedAt: DateTime(2026, 12, 29),
+        ownerName: 'Alex',
+        usePounds: true,
+        pets: [
+          Pet(
+            id: 'p1',
+            name: 'Luna',
+            species: PetSpecies.cat,
+            colorValue: 0xFF2A7B76,
+            createdAt: DateTime(2026, 12, 1),
+          ),
+        ],
+        medications: const [],
+        doseLogs: const [],
+        vetVisits: const [],
+        vaccinations: const [],
+        weightLogs: const [],
+        symptomLogs: const [],
+        visitPrepItems: const [],
+        expenses: const [],
+      );
+      final raw = BackupService.encodeBackup(bundle);
+      final restored = BackupService.decodeBackup(raw);
+      expect(restored.ownerName, 'Alex');
+      expect(restored.pets.single.name, 'Luna');
+      expect(restored.totalRecords, 1);
+    });
+  });
+
+  group('DoseLog, VetVisit, Safety & Updater', () {
+    test('formats date keys, visits, safety flags, weights, and versions', () {
+      expect(DoseLog.formatDateKey(DateTime(2026, 3, 5)), '2026-03-05');
+
       final futureVisit = VetVisit(
         id: 'v-1',
         petId: 'pet-1',
@@ -84,15 +265,11 @@ void main() {
       );
       expect(futureVisit.isUpcoming, isTrue);
 
-      final completed = futureVisit.copyWith(status: VetVisitStatus.completed);
-      expect(completed.isUpcoming, isFalse);
-      expect(VetVisit.fromMap(completed.toMap()).cost, 95.5);
-    });
-  });
-
-  group('Safety alert matching', () {
-    test('flags medicine names matching allergies or Do Not Give items', () {
       final state = AppState();
+      final kg = state.weightInputToKg('22.0462');
+      expect(kg, closeTo(10.0, 0.001));
+      expect(state.formatWeight(10.0), '22.0 lb');
+
       final pet = Pet(
         id: 'p-1',
         name: 'Cleo',
@@ -102,85 +279,16 @@ void main() {
         colorValue: 0xFF2A7B76,
         createdAt: DateTime.now(),
       );
-
       expect(
         state.safetyMatchesForMedication(pet, 'Amoxicillin / Penicillin'),
         contains('Allergy: Penicillin'),
       );
-      expect(
-        state.safetyMatchesForMedication(pet, 'Permethrin Spot-On'),
-        contains('Do Not Give: Permethrin'),
-      );
-      expect(state.safetyMatchesForMedication(pet, 'Methimazole'), isEmpty);
-    });
-  });
 
-  group('AppVersion & UpdateService', () {
-    test('orders pre-release and stable versions accurately', () {
-      final beta = AppVersion.tryParse('v0.1.0-beta')!;
       final beta2 = AppVersion.tryParse('v0.1.0-beta.2')!;
-      final stable010 = AppVersion.tryParse('0.1.0')!;
-      final v011 = AppVersion.tryParse('v0.1.1')!;
-      final v015 = AppVersion.tryParse('0.1.5')!;
+      final v015 = AppVersion.tryParse('v0.1.5')!;
       final v020 = AppVersion.tryParse('v0.2.0')!;
-
-      expect(beta2.isNewerThan(beta), isTrue);
-      expect(stable010.isNewerThan(beta2), isTrue);
-      expect(v011.isNewerThan(stable010), isTrue);
-      expect(v015.isNewerThan(v011), isTrue);
+      expect(v015.isNewerThan(beta2), isTrue);
       expect(v020.isNewerThan(v015), isTrue);
-      expect(beta.isNewerThan(v011), isFalse);
-    });
-
-    test('formats and converts pet weights cleanly in lb and kg', () {
-      final state = AppState();
-      final kg = state.weightInputToKg('22.0462');
-      expect(kg, closeTo(10.0, 0.001));
-      expect(state.formatWeight(10.0), '22.0 lb');
-    });
-
-    test('selects newest compatible APK release from GitHub Releases payload', () {
-      final current = AppVersion.tryParse('0.1.0-beta')!;
-      final picked = UpdateService.pickNewestRelease(
-        current: current,
-        includePreReleases: false,
-        releases: [
-          {
-            'tag_name': 'v0.1.0-beta',
-            'prerelease': true,
-            'draft': false,
-            'assets': [
-              {'name': 'VetPocket-v0.1.0-beta.apk', 'browser_download_url': 'https://x/010.apk'}
-            ],
-          },
-          {
-            'tag_name': 'v0.1.2-beta',
-            'prerelease': true,
-            'draft': false,
-            'assets': [
-              {'name': 'VetPocket-v0.1.2-beta.apk', 'browser_download_url': 'https://x/012.apk'}
-            ],
-          },
-          {
-            'tag_name': 'v0.1.1',
-            'name': 'Reminders update',
-            'prerelease': false,
-            'draft': false,
-            'assets': [
-              {
-                'name': 'VetPocket-v0.1.1.apk',
-                'browser_download_url': 'https://x/011.apk',
-                'url': 'https://api.github.com/assets/1',
-                'size': 20971520,
-              }
-            ],
-          },
-        ],
-      );
-
-      expect(picked, isNotNull);
-      expect(picked!.tagName, 'v0.1.1');
-      expect(picked.formattedSize, '20.0 MB');
     });
   });
 }

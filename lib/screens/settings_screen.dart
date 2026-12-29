@@ -2,30 +2,31 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../services/backup_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/update_dialog.dart';
+import 'expenses_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   static const _roadmap = [
-    ('0.1.0-beta.2', 'Foundation: Fresh Personalization Setup, Pets, Meds, Visits, Emergency Card, Auto-Update', true),
-    ('0.1.1', 'Local dose & vet appointment notification reminders', false),
-    ('0.1.2', 'Vaccinations, weight chart & 10% weight-change dosage alert', false),
-    ('0.1.3', 'Symptom & behavior diary with photo notes', false),
-    ('0.1.4', 'Vet Visit Prep Checklist & expense tracking breakdown', false),
-    ('0.1.5', 'Pet Sitter Handoff Card & local JSON backup/restore', false),
-    ('0.2.0', 'Major update: PDF vet health summary & full polish', false),
+    ('0.1.0-beta.2', 'Fresh Personalization Setup, Pets, Meds, Visits, Emergency Card, Auto-Update', true),
+    ('0.1.1', 'Local dose, vet visit & low-refill notifications with quiet hours', true),
+    ('0.1.2', 'Vaccinations, weight trend chart & 10% weight-change dosage alert', true),
+    ('0.1.3', 'Symptom & behavior diary with camera/gallery photo notes', true),
+    ('0.1.4', 'Vet Visit Prep Checklist & expense tracking breakdown', true),
+    ('0.1.5', 'Pet Sitter Handoff Card & local JSON backup/restore', true),
+    ('0.2.0', 'Major update: PDF vet health summary, heatmap, search & polish', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
     final state = context.read<AppState>();
     final result = await state.checkForUpdates(respectCooldown: false);
     if (!context.mounted || result == null) return;
-
     if (result.status == UpdateCheckStatus.updateAvailable &&
         result.update != null) {
       await showUpdateDialog(context, result.update!);
@@ -142,6 +143,73 @@ class SettingsScreen extends StatelessWidget {
     feedCtrl.dispose();
   }
 
+  Future<void> _exportBackup(BuildContext context) async {
+    try {
+      final bundle = context.read<AppState>().buildBackupBundle();
+      await BackupService.exportAndShare(bundle);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _restoreBackup(BuildContext context) async {
+    try {
+      final bundle = await BackupService.pickAndReadBackup();
+      if (bundle == null || !context.mounted) return;
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restore Backup?'),
+          content: Text(
+            'Found ${bundle.pets.length} pets, ${bundle.medications.length} meds, '
+            '${bundle.vetVisits.length} visits, and ${bundle.vaccinations.length} vaccines '
+            '(from v${bundle.appVersion}).\n\nReplace current device data with this backup?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: const Text('Cancel'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Merge'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Replace'),
+            ),
+          ],
+        ),
+      );
+      if (replace == null || !context.mounted) return;
+      await context.read<AppState>().restoreFromBackup(
+            bundle,
+            replaceExisting: replace,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restored ${bundle.totalRecords} records!')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restore failed: $e')),
+        );
+      }
+    }
+  }
+
+  String _formatHour(int h) {
+    final suffix = h >= 12 ? 'PM' : 'AM';
+    final display = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+    return '$display:00 $suffix';
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -180,7 +248,7 @@ class SettingsScreen extends StatelessWidget {
                           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          'Offline-first Android pet health tracker',
+                          'Complete offline pet health companion',
                           style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                         ),
                       ],
@@ -188,7 +256,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const StatusBadge(
                     label: 'v${AppConstants.appVersion}',
-                    tone: BadgeTone.primary,
+                    tone: BadgeTone.success,
                   ),
                 ],
               ),
@@ -248,6 +316,68 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
+            'Reminders & Notifications (v0.1.1)',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: state.remindersEnabled,
+                  onChanged: (v) => state.setReminderSettings(enabled: v),
+                  title: const Text('Local reminders'),
+                  subtitle: const Text('Daily dose times, 24h/2h vet visits & low refills'),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.bedtime_outlined, color: cs.primary),
+                  title: const Text('Quiet Hours'),
+                  subtitle: Text(
+                    '${_formatHour(state.quietStartHour)} – ${_formatHour(state.quietEndHour)}',
+                  ),
+                  trailing: const Icon(Icons.schedule_rounded, size: 20),
+                  onTap: () async {
+                    final start = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay(hour: state.quietStartHour, minute: 0),
+                      helpText: 'Quiet hours start',
+                    );
+                    if (start == null || !context.mounted) return;
+                    final end = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay(hour: state.quietEndHour, minute: 0),
+                      helpText: 'Quiet hours end',
+                    );
+                    if (end == null) return;
+                    await state.setReminderSettings(
+                      enabled: state.remindersEnabled,
+                      quietStartHour: start.hour,
+                      quietEndHour: end.hour,
+                    );
+                  },
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.notifications_active_outlined, color: cs.primary),
+                  title: const Text('Send Test Notification'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    await state.sendTestReminder();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Test notification sent!')),
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
             'App Updates',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -266,11 +396,6 @@ class SettingsScreen extends StatelessWidget {
                     title: Text(
                       'Update Ready: ${availableUpdate.tagName}',
                       style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(
-                      availableUpdate.formattedSize.isNotEmpty
-                          ? '${availableUpdate.title} • ${availableUpdate.formattedSize}'
-                          : availableUpdate.title,
                     ),
                     trailing: FilledButton(
                       onPressed: () => showUpdateDialog(context, availableUpdate),
@@ -297,9 +422,7 @@ class SettingsScreen extends StatelessWidget {
                           label: 'v${AppConstants.appVersion}',
                           tone: BadgeTone.neutral,
                         ),
-                  onTap: state.checkingUpdates
-                      ? null
-                      : () => _handleCheckUpdates(context),
+                  onTap: state.checkingUpdates ? null : () => _handleCheckUpdates(context),
                 ),
                 const Divider(),
                 SwitchListTile(
@@ -313,7 +436,6 @@ class SettingsScreen extends StatelessWidget {
                   value: state.includePreReleases,
                   onChanged: (v) => state.setIncludePreReleases(v),
                   title: const Text('Include beta pre-releases'),
-                  subtitle: const Text('Notify for 0.1.x-beta builds as well as stable'),
                 ),
                 const Divider(),
                 ListTile(
@@ -328,6 +450,45 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _showUpdateSourceDialog(context),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Backup, Expenses & Tools',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.payments_outlined, color: cs.primary),
+                  title: const Text('Expense Breakdown'),
+                  subtitle: Text('Total tracked: \$${state.totalSpending.toStringAsFixed(2)}'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.upload_file_outlined, color: cs.primary),
+                  title: const Text('Export JSON Backup'),
+                  subtitle: const Text('Save or share all pet records to a local file'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _exportBackup(context),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.download_for_offline_outlined, color: cs.primary),
+                  title: const Text('Restore from JSON Backup'),
+                  subtitle: const Text('Import records from another phone'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _restoreBackup(context),
                 ),
               ],
             ),
@@ -380,23 +541,20 @@ class SettingsScreen extends StatelessWidget {
                 ListTile(
                   leading: Icon(Icons.school_outlined, color: cs.primary),
                   title: const Text('Replay Onboarding Tutorial'),
-                  subtitle: const Text('Walk through the 5-step intro guide again'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => state.reopenOnboarding(),
                 ),
                 const Divider(),
                 ListTile(
                   leading: Icon(Icons.explore_outlined, color: cs.primary),
-                  title: const Text('Load Sample Pets'),
-                  subtitle: const Text('Adds Milo (dog), Cleo (cat), and Pip (gecko)'),
+                  title: const Text('Load Sample Pets (Optional Demo)'),
+                  subtitle: const Text('Adds demo pets Milo, Cleo & Pip for testing'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () async {
                     await state.loadDemoData();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Sample pets, meds, and visits loaded.'),
-                        ),
+                        const SnackBar(content: Text('Sample pets loaded.')),
                       );
                     }
                   },
@@ -417,7 +575,7 @@ class SettingsScreen extends StatelessWidget {
                       builder: (ctx) => AlertDialog(
                         title: const Text('Clear all data?'),
                         content: const Text(
-                          'This permanently deletes all pets, medications, dose history, and vet visits on this device.',
+                          'This permanently deletes all pets, medications, vaccines, weights, symptoms, visits, and expenses on this device.',
                         ),
                         actions: [
                           TextButton(
@@ -449,7 +607,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (0.1.0-beta → 0.2.0)',
+            'Release Roadmap (0.1.0 → 0.2.0)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -461,28 +619,21 @@ class SettingsScreen extends StatelessWidget {
                 for (int i = 0; i < _roadmap.length; i++) ...[
                   ListTile(
                     dense: true,
-                    leading: Icon(
-                      _roadmap[i].$3
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      color: _roadmap[i].$3
-                          ? AppColors.mintSuccess
-                          : cs.onSurfaceVariant,
+                    leading: const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppColors.mintSuccess,
                       size: 20,
                     ),
                     title: Text(
                       'v${_roadmap[i].$1}',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: _roadmap[i].$3 ? cs.primary : null,
+                        color: i == _roadmap.length - 1 ? cs.primary : null,
                       ),
                     ),
                     subtitle: Text(_roadmap[i].$2),
-                    trailing: _roadmap[i].$3
-                        ? const StatusBadge(
-                            label: 'Current',
-                            tone: BadgeTone.success,
-                          )
+                    trailing: i == _roadmap.length - 1
+                        ? const StatusBadge(label: 'Current', tone: BadgeTone.success)
                         : null,
                   ),
                   if (i < _roadmap.length - 1) const Divider(),

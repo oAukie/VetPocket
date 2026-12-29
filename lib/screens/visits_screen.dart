@@ -7,7 +7,9 @@ import '../state/app_state.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
+import 'expenses_screen.dart';
 import 'visit_form_screen.dart';
+import 'visit_prep_screen.dart';
 
 class VisitsScreen extends StatefulWidget {
   const VisitsScreen({super.key});
@@ -18,16 +20,37 @@ class VisitsScreen extends StatefulWidget {
 
 class _VisitsScreenState extends State<VisitsScreen> {
   bool _showUpcoming = true;
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final cs = Theme.of(context).colorScheme;
-    final list = _showUpcoming ? state.upcomingVisits : state.pastVisits;
+    final baseList = _showUpcoming ? state.upcomingVisits : state.pastVisits;
+    final q = _query.trim().toLowerCase();
+    final list = q.isEmpty
+        ? baseList
+        : baseList.where((v) {
+            final petName = (state.petById(v.petId)?.name ?? '').toLowerCase();
+            return v.reason.toLowerCase().contains(q) ||
+                v.clinicName.toLowerCase().contains(q) ||
+                v.vetName.toLowerCase().contains(q) ||
+                petName.contains(q);
+          }).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Vet Visits'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+            ),
+            icon: const Icon(Icons.payments_outlined, size: 18),
+            label: Text('\$${state.totalSpending.toStringAsFixed(0)}'),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
@@ -47,7 +70,18 @@ class _VisitsScreenState extends State<VisitsScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search visits, clinics, or pets...',
+                prefixIcon: Icon(Icons.search_rounded),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: SegmentedButton<bool>(
               segments: [
                 ButtonSegment(
@@ -96,6 +130,7 @@ class _VisitsScreenState extends State<VisitsScreen> {
                     itemBuilder: (context, index) {
                       final visit = list[index];
                       final pet = state.petById(visit.petId);
+                      final prepCount = state.prepItemsForVisit(visit.id).length;
                       final dateLabel =
                           DateFormat('EEE, MMM d, y • h:mm a').format(visit.dateTime);
 
@@ -188,20 +223,32 @@ class _VisitsScreenState extends State<VisitsScreen> {
                                     ),
                                   ),
                                 ],
-                                if (visit.isUpcoming) ...[
-                                  const SizedBox(height: 8),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: TextButton.icon(
-                                      onPressed: () => state.updateVisitStatus(
-                                        visit,
-                                        VetVisitStatus.completed,
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton.icon(
+                                      onPressed: () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => VisitPrepScreen(visitId: visit.id),
+                                        ),
                                       ),
-                                      icon: const Icon(Icons.check_rounded, size: 18),
-                                      label: const Text('Mark Completed'),
+                                      icon: const Icon(Icons.fact_check_outlined, size: 17),
+                                      label: Text(
+                                        prepCount > 0 ? 'Prep ($prepCount)' : 'Prep Checklist',
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    if (visit.isUpcoming)
+                                      TextButton.icon(
+                                        onPressed: () => state.updateVisitStatus(
+                                          visit,
+                                          VetVisitStatus.completed,
+                                        ),
+                                        icon: const Icon(Icons.check_rounded, size: 17),
+                                        label: const Text('Complete'),
+                                      ),
+                                  ],
+                                ),
                               ],
                             ),
                           ),

@@ -2,12 +2,17 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/dose_log.dart';
+import '../models/expense_entry.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
+import '../models/symptom_log.dart';
+import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
+import '../models/visit_prep_item.dart';
+import '../models/weight_log.dart';
 
 class AppDatabase {
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 4;
   static const String dbName = 'vetpocket.db';
 
   AppDatabase._();
@@ -26,87 +31,170 @@ class AppDatabase {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE pets (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            species TEXT NOT NULL,
-            breed TEXT NOT NULL DEFAULT '',
-            birth_date TEXT,
-            weight_kg REAL,
-            microchip_id TEXT NOT NULL DEFAULT '',
-            allergies TEXT NOT NULL DEFAULT '',
-            do_not_give TEXT NOT NULL DEFAULT '',
-            vet_clinic_name TEXT NOT NULL DEFAULT '',
-            vet_phone TEXT NOT NULL DEFAULT '',
-            emergency_vet_name TEXT NOT NULL DEFAULT '',
-            emergency_vet_phone TEXT NOT NULL DEFAULT '',
-            notes TEXT NOT NULL DEFAULT '',
-            color_value INTEGER NOT NULL,
-            created_at TEXT NOT NULL
-          )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE medications (
-            id TEXT PRIMARY KEY,
-            pet_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            dosage TEXT NOT NULL,
-            frequency TEXT NOT NULL,
-            schedule_times TEXT NOT NULL,
-            start_date TEXT NOT NULL,
-            end_date TEXT,
-            remaining_doses REAL,
-            refill_threshold REAL,
-            prescribed_weight_kg REAL,
-            instructions TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
-          )
-        ''');
-
-        await db.execute('''
-          CREATE TABLE dose_logs (
-            id TEXT PRIMARY KEY,
-            medication_id TEXT NOT NULL,
-            pet_id TEXT NOT NULL,
-            date_key TEXT NOT NULL,
-            scheduled_slot TEXT NOT NULL,
-            given_at TEXT NOT NULL,
-            note TEXT NOT NULL DEFAULT '',
-            FOREIGN KEY (medication_id) REFERENCES medications(id) ON DELETE CASCADE,
-            FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
-          )
-        ''');
-
-        await db.execute('''
-          CREATE INDEX idx_dose_logs_date_key ON dose_logs(date_key)
-        ''');
-        await db.execute('''
-          CREATE UNIQUE INDEX idx_dose_logs_unique_slot
-          ON dose_logs(medication_id, date_key, scheduled_slot)
-        ''');
-
-        await db.execute('''
-          CREATE TABLE vet_visits (
-            id TEXT PRIMARY KEY,
-            pet_id TEXT NOT NULL,
-            clinic_name TEXT NOT NULL DEFAULT '',
-            vet_name TEXT NOT NULL DEFAULT '',
-            reason TEXT NOT NULL DEFAULT '',
-            date_time TEXT NOT NULL,
-            cost REAL,
-            notes TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
-          )
-        ''');
+        await _createV1Tables(db);
+        await _createV2Tables(db);
+        await _createV3Tables(db);
+        await _createV4Tables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) await _createV2Tables(db);
+        if (oldVersion < 3) await _createV3Tables(db);
+        if (oldVersion < 4) await _createV4Tables(db);
       },
     );
     return _db!;
+  }
+
+  static Future<void> _createV1Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pets (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        species TEXT NOT NULL,
+        breed TEXT NOT NULL DEFAULT '',
+        birth_date TEXT,
+        weight_kg REAL,
+        microchip_id TEXT NOT NULL DEFAULT '',
+        allergies TEXT NOT NULL DEFAULT '',
+        do_not_give TEXT NOT NULL DEFAULT '',
+        vet_clinic_name TEXT NOT NULL DEFAULT '',
+        vet_phone TEXT NOT NULL DEFAULT '',
+        emergency_vet_name TEXT NOT NULL DEFAULT '',
+        emergency_vet_phone TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        color_value INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS medications (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        dosage TEXT NOT NULL,
+        frequency TEXT NOT NULL,
+        schedule_times TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        remaining_doses REAL,
+        refill_threshold REAL,
+        prescribed_weight_kg REAL,
+        instructions TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS dose_logs (
+        id TEXT PRIMARY KEY,
+        medication_id TEXT NOT NULL,
+        pet_id TEXT NOT NULL,
+        date_key TEXT NOT NULL,
+        scheduled_slot TEXT NOT NULL,
+        given_at TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (medication_id) REFERENCES medications(id) ON DELETE CASCADE,
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_dose_logs_date_key ON dose_logs(date_key)
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_dose_logs_unique_slot
+      ON dose_logs(medication_id, date_key, scheduled_slot)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS vet_visits (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        clinic_name TEXT NOT NULL DEFAULT '',
+        vet_name TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT '',
+        date_time TEXT NOT NULL,
+        cost REAL,
+        notes TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS vaccinations (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        date_given TEXT NOT NULL,
+        next_due_date TEXT,
+        clinic_name TEXT NOT NULL DEFAULT '',
+        lot_number TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS weight_logs (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        weight_kg REAL NOT NULL,
+        recorded_at TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static Future<void> _createV3Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS symptom_logs (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        tags TEXT NOT NULL DEFAULT '',
+        severity INTEGER NOT NULL DEFAULT 2,
+        notes TEXT NOT NULL DEFAULT '',
+        photo_path TEXT NOT NULL DEFAULT '',
+        recorded_at TEXT NOT NULL,
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static Future<void> _createV4Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS visit_prep_items (
+        id TEXT PRIMARY KEY,
+        visit_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'question',
+        is_checked INTEGER NOT NULL DEFAULT 0,
+        vet_answer TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (visit_id) REFERENCES vet_visits(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS expenses (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        amount REAL NOT NULL,
+        date TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
   }
 
   // ---- Pets ----
@@ -118,11 +206,7 @@ class AppDatabase {
 
   Future<void> upsertPet(Pet pet) async {
     final db = await database;
-    await db.insert(
-      'pets',
-      pet.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('pets', pet.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> deletePet(String id) async {
@@ -139,11 +223,7 @@ class AppDatabase {
 
   Future<void> upsertMedication(Medication med) async {
     final db = await database;
-    await db.insert(
-      'medications',
-      med.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('medications', med.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> deleteMedication(String id) async {
@@ -152,7 +232,7 @@ class AppDatabase {
   }
 
   // ---- Dose Logs ----
-  Future<List<DoseLog>> getDoseLogs({String? dateKey, int limit = 300}) async {
+  Future<List<DoseLog>> getDoseLogs({String? dateKey, int limit = 1000}) async {
     final db = await database;
     final rows = dateKey != null
         ? await db.query(
@@ -161,21 +241,13 @@ class AppDatabase {
             whereArgs: [dateKey],
             orderBy: 'given_at DESC',
           )
-        : await db.query(
-            'dose_logs',
-            orderBy: 'given_at DESC',
-            limit: limit,
-          );
+        : await db.query('dose_logs', orderBy: 'given_at DESC', limit: limit);
     return rows.map(DoseLog.fromMap).toList();
   }
 
   Future<void> insertDoseLog(DoseLog log) async {
     final db = await database;
-    await db.insert(
-      'dose_logs',
-      log.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('dose_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> deleteDoseLog(String id) async {
@@ -192,11 +264,7 @@ class AppDatabase {
 
   Future<void> upsertVetVisit(VetVisit visit) async {
     final db = await database;
-    await db.insert(
-      'vet_visits',
-      visit.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('vet_visits', visit.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> deleteVetVisit(String id) async {
@@ -204,10 +272,100 @@ class AppDatabase {
     await db.delete('vet_visits', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Vaccinations (v0.1.2) ----
+  Future<List<Vaccination>> getVaccinations() async {
+    final db = await database;
+    final rows = await db.query('vaccinations', orderBy: 'date_given DESC');
+    return rows.map(Vaccination.fromMap).toList();
+  }
+
+  Future<void> upsertVaccination(Vaccination vaccine) async {
+    final db = await database;
+    await db.insert('vaccinations', vaccine.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteVaccination(String id) async {
+    final db = await database;
+    await db.delete('vaccinations', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Weight Logs (v0.1.2) ----
+  Future<List<WeightLog>> getWeightLogs() async {
+    final db = await database;
+    final rows = await db.query('weight_logs', orderBy: 'recorded_at ASC');
+    return rows.map(WeightLog.fromMap).toList();
+  }
+
+  Future<void> upsertWeightLog(WeightLog log) async {
+    final db = await database;
+    await db.insert('weight_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteWeightLog(String id) async {
+    final db = await database;
+    await db.delete('weight_logs', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Symptom Logs (v0.1.3) ----
+  Future<List<SymptomLog>> getSymptomLogs() async {
+    final db = await database;
+    final rows = await db.query('symptom_logs', orderBy: 'recorded_at DESC');
+    return rows.map(SymptomLog.fromMap).toList();
+  }
+
+  Future<void> upsertSymptomLog(SymptomLog log) async {
+    final db = await database;
+    await db.insert('symptom_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteSymptomLog(String id) async {
+    final db = await database;
+    await db.delete('symptom_logs', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Visit Prep Items (v0.1.4) ----
+  Future<List<VisitPrepItem>> getVisitPrepItems() async {
+    final db = await database;
+    final rows = await db.query('visit_prep_items', orderBy: 'created_at ASC');
+    return rows.map(VisitPrepItem.fromMap).toList();
+  }
+
+  Future<void> upsertVisitPrepItem(VisitPrepItem item) async {
+    final db = await database;
+    await db.insert('visit_prep_items', item.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteVisitPrepItem(String id) async {
+    final db = await database;
+    await db.delete('visit_prep_items', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Expenses (v0.1.4) ----
+  Future<List<ExpenseEntry>> getExpenses() async {
+    final db = await database;
+    final rows = await db.query('expenses', orderBy: 'date DESC');
+    return rows.map(ExpenseEntry.fromMap).toList();
+  }
+
+  Future<void> upsertExpense(ExpenseEntry entry) async {
+    final db = await database;
+    await db.insert('expenses', entry.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteExpense(String id) async {
+    final db = await database;
+    await db.delete('expenses', where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---- Utility ----
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('visit_prep_items');
+      await txn.delete('expenses');
+      await txn.delete('symptom_logs');
+      await txn.delete('weight_logs');
+      await txn.delete('vaccinations');
       await txn.delete('dose_logs');
       await txn.delete('vet_visits');
       await txn.delete('medications');
