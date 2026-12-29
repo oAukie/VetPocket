@@ -4,6 +4,7 @@ class AppConstants {
   static const String appName = 'VetPocket';
   static const String appVersion = '0.1.0-beta';
   static const int buildNumber = 1;
+  static const String githubRepo = 'oAukie/VetPocket';
 }
 
 class AppColors {

@@ -1,15 +1,18 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   static const _roadmap = [
-    ('0.1.0-beta', 'Foundation: Tutorial, Pets, Meds, Vet Visits, Emergency Card', true),
+    ('0.1.0-beta', 'Foundation: Tutorial, Pets, Meds, Vet Visits, Emergency Card, Auto-Update', true),
     ('0.1.1', 'Local dose & vet appointment notification reminders', false),
     ('0.1.2', 'Vaccinations, weight chart & 10% weight-change dosage alert', false),
     ('0.1.3', 'Symptom & behavior diary with photo notes', false),
@@ -18,10 +21,96 @@ class SettingsScreen extends StatelessWidget {
     ('0.2.0', 'Major update: PDF vet health summary & full polish', false),
   ];
 
+  Future<void> _handleCheckUpdates(BuildContext context) async {
+    final state = context.read<AppState>();
+    final result = await state.checkForUpdates(respectCooldown: false);
+    if (!context.mounted || result == null) return;
+
+    if (result.status == UpdateCheckStatus.updateAvailable &&
+        result.update != null) {
+      await showUpdateDialog(context, result.update!);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.message)),
+      );
+    }
+  }
+
+  Future<void> _showUpdateSourceDialog(BuildContext context) async {
+    final state = context.read<AppState>();
+    final tokenCtrl = TextEditingController(text: state.githubUpdateToken);
+    final feedCtrl = TextEditingController(text: state.customUpdateFeedUrl);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Update Source Settings'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Default repo: ${AppConstants.githubRepo}\n'
+                'Because this repo is private, paste a read-only GitHub token (or switch the repo to public) so VetPocket can check & download APKs automatically.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: tokenCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'GitHub Read-Only Token (opt.)',
+                  hintText: 'github_pat_...',
+                  prefixIcon: Icon(Icons.key_rounded),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: feedCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Custom JSON Feed URL (opt.)',
+                  hintText: 'https://.../latest.json',
+                  prefixIcon: Icon(Icons.link_rounded),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await state.setUpdateSource(
+                githubToken: tokenCtrl.text,
+                customFeedUrl: feedCtrl.text,
+              );
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    tokenCtrl.dispose();
+    feedCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final cs = Theme.of(context).colorScheme;
+    final availableUpdate = state.availableUpdate;
+    final lastCheckText = state.lastUpdateCheck != null
+        ? 'Last checked ${DateFormat('MMM d, h:mm a').format(state.lastUpdateCheck!)}'
+        : 'Not checked yet';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -64,6 +153,92 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'App Updates',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                if (availableUpdate != null) ...[
+                  ListTile(
+                    leading: const Icon(
+                      Icons.system_update_rounded,
+                      color: AppColors.mintSuccess,
+                    ),
+                    title: Text(
+                      'Update Ready: ${availableUpdate.tagName}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      availableUpdate.formattedSize.isNotEmpty
+                          ? '${availableUpdate.title} • ${availableUpdate.formattedSize}'
+                          : availableUpdate.title,
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () => showUpdateDialog(context, availableUpdate),
+                      child: const Text('Update'),
+                    ),
+                  ),
+                  const Divider(),
+                ],
+                ListTile(
+                  leading: state.checkingUpdates
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        )
+                      : Icon(Icons.refresh_rounded, color: cs.primary),
+                  title: const Text('Check for Updates'),
+                  subtitle: Text(
+                    state.checkingUpdates ? 'Checking GitHub Releases...' : lastCheckText,
+                  ),
+                  trailing: state.checkingUpdates
+                      ? null
+                      : const StatusBadge(
+                          label: 'v${AppConstants.appVersion}',
+                          tone: BadgeTone.neutral,
+                        ),
+                  onTap: state.checkingUpdates
+                      ? null
+                      : () => _handleCheckUpdates(context),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  value: state.autoCheckUpdates,
+                  onChanged: (v) => state.setAutoCheckUpdates(v),
+                  title: const Text('Auto-check on launch'),
+                  subtitle: const Text('Silently checks once every 6 hours'),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  value: state.includePreReleases,
+                  onChanged: (v) => state.setIncludePreReleases(v),
+                  title: const Text('Include beta pre-releases'),
+                  subtitle: const Text('Notify for 0.1.x-beta builds as well as stable'),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.tune_rounded, color: cs.primary),
+                  title: const Text('Update Source & Private Token'),
+                  subtitle: Text(
+                    state.customUpdateFeedUrl.isNotEmpty
+                        ? 'Custom feed configured'
+                        : (state.githubUpdateToken.isNotEmpty
+                            ? '${AppConstants.githubRepo} (token saved)'
+                            : AppConstants.githubRepo),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _showUpdateSourceDialog(context),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 18),

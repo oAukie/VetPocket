@@ -8,6 +8,7 @@ import '../models/dose_log.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/vet_visit.dart';
+import '../services/update_service.dart';
 
 class TodayDoseItem {
   final Pet pet;
@@ -28,13 +29,27 @@ class TodayDoseItem {
 class AppState extends ChangeNotifier {
   static const String _kOnboardingKey = 'onboarding_complete_v1';
   static const String _kThemeModeKey = 'theme_mode_v1';
+  static const String _kAutoCheckUpdatesKey = 'auto_check_updates_v1';
+  static const String _kIncludePreReleasesKey = 'include_prereleases_v1';
+  static const String _kGithubTokenKey = 'github_update_token_v1';
+  static const String _kCustomFeedUrlKey = 'custom_update_feed_url_v1';
+  static const String _kLastUpdateCheckKey = 'last_update_check_v1';
   static const _uuid = Uuid();
 
   final AppDatabase _db = AppDatabase.instance;
+  final UpdateService _updateService = UpdateService();
 
   bool _isInitialized = false;
   bool _onboardingComplete = false;
   ThemeMode _themeMode = ThemeMode.system;
+
+  bool _autoCheckUpdates = true;
+  bool _includePreReleases = true;
+  String _githubUpdateToken = '';
+  String _customUpdateFeedUrl = '';
+  DateTime? _lastUpdateCheck;
+  bool _checkingUpdates = false;
+  UpdateCheckResult? _lastUpdateResult;
 
   List<Pet> _pets = [];
   List<Medication> _medications = [];
@@ -44,6 +59,18 @@ class AppState extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
   bool get onboardingComplete => _onboardingComplete;
   ThemeMode get themeMode => _themeMode;
+
+  bool get autoCheckUpdates => _autoCheckUpdates;
+  bool get includePreReleases => _includePreReleases;
+  String get githubUpdateToken => _githubUpdateToken;
+  String get customUpdateFeedUrl => _customUpdateFeedUrl;
+  DateTime? get lastUpdateCheck => _lastUpdateCheck;
+  bool get checkingUpdates => _checkingUpdates;
+  UpdateCheckResult? get lastUpdateResult => _lastUpdateResult;
+  UpdateInfo? get availableUpdate =>
+      _lastUpdateResult?.status == UpdateCheckStatus.updateAvailable
+          ? _lastUpdateResult?.update
+          : null;
 
   List<Pet> get pets => List.unmodifiable(_pets);
   List<Medication> get medications => List.unmodifiable(_medications);
@@ -61,9 +88,87 @@ class AppState extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
+    _autoCheckUpdates = prefs.getBool(_kAutoCheckUpdatesKey) ?? true;
+    _includePreReleases = prefs.getBool(_kIncludePreReleasesKey) ?? true;
+    _githubUpdateToken = prefs.getString(_kGithubTokenKey) ?? '';
+    _customUpdateFeedUrl = prefs.getString(_kCustomFeedUrlKey) ?? '';
+    final lastIso = prefs.getString(_kLastUpdateCheckKey);
+    _lastUpdateCheck = lastIso != null ? DateTime.tryParse(lastIso) : null;
     await reloadAll();
     _isInitialized = true;
     notifyListeners();
+  }
+
+  Future<void> setAutoCheckUpdates(bool enabled) async {
+    _autoCheckUpdates = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAutoCheckUpdatesKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setIncludePreReleases(bool enabled) async {
+    _includePreReleases = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kIncludePreReleasesKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setUpdateSource({
+    required String githubToken,
+    required String customFeedUrl,
+  }) async {
+    _githubUpdateToken = githubToken.trim();
+    _customUpdateFeedUrl = customFeedUrl.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kGithubTokenKey, _githubUpdateToken);
+    await prefs.setString(_kCustomFeedUrlKey, _customUpdateFeedUrl);
+    notifyListeners();
+  }
+
+  /// Checks for a newer APK release. When [respectCooldown] is true (used on
+  /// app launch), skips the network request if already checked in the last 6 hours.
+  Future<UpdateCheckResult?> checkForUpdates({
+    bool respectCooldown = false,
+  }) async {
+    if (_checkingUpdates) return _lastUpdateResult;
+    if (respectCooldown && _lastUpdateCheck != null) {
+      final elapsed = DateTime.now().difference(_lastUpdateCheck!);
+      if (elapsed < const Duration(hours: 6)) {
+        return null;
+      }
+    }
+
+    _checkingUpdates = true;
+    notifyListeners();
+    try {
+      final result = await _updateService.checkForUpdates(
+        githubToken: _githubUpdateToken,
+        customFeedUrl: _customUpdateFeedUrl,
+        includePreReleases: _includePreReleases,
+      );
+      _lastUpdateResult = result;
+      _lastUpdateCheck = result.checkedAt;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _kLastUpdateCheckKey,
+        result.checkedAt.toIso8601String(),
+      );
+      return result;
+    } finally {
+      _checkingUpdates = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String> downloadAndInstallUpdate(
+    UpdateInfo update, {
+    void Function(int received, int total)? onProgress,
+  }) {
+    return _updateService.downloadAndInstallApk(
+      update: update,
+      githubToken: _githubUpdateToken,
+      onProgress: onProgress,
+    );
   }
 
   Future<void> reloadAll() async {

@@ -3,6 +3,7 @@ import 'package:vet_pocket/models/dose_log.dart';
 import 'package:vet_pocket/models/medication.dart';
 import 'package:vet_pocket/models/pet.dart';
 import 'package:vet_pocket/models/vet_visit.dart';
+import 'package:vet_pocket/services/update_service.dart';
 import 'package:vet_pocket/state/app_state.dart';
 
 void main() {
@@ -111,6 +112,66 @@ void main() {
         contains('Do Not Give: Permethrin'),
       );
       expect(state.safetyMatchesForMedication(pet, 'Methimazole'), isEmpty);
+    });
+  });
+
+  group('AppVersion & UpdateService', () {
+    test('orders pre-release and stable versions accurately', () {
+      final beta = AppVersion.tryParse('v0.1.0-beta')!;
+      final stable010 = AppVersion.tryParse('0.1.0')!;
+      final v011 = AppVersion.tryParse('v0.1.1')!;
+      final v015 = AppVersion.tryParse('0.1.5')!;
+      final v020 = AppVersion.tryParse('v0.2.0')!;
+
+      expect(stable010.isNewerThan(beta), isTrue);
+      expect(v011.isNewerThan(stable010), isTrue);
+      expect(v015.isNewerThan(v011), isTrue);
+      expect(v020.isNewerThan(v015), isTrue);
+      expect(beta.isNewerThan(v011), isFalse);
+    });
+
+    test('selects newest compatible APK release from GitHub Releases payload', () {
+      final current = AppVersion.tryParse('0.1.0-beta')!;
+      final picked = UpdateService.pickNewestRelease(
+        current: current,
+        includePreReleases: false,
+        releases: [
+          {
+            'tag_name': 'v0.1.0-beta',
+            'prerelease': true,
+            'draft': false,
+            'assets': [
+              {'name': 'VetPocket-v0.1.0-beta.apk', 'browser_download_url': 'https://x/010.apk'}
+            ],
+          },
+          {
+            'tag_name': 'v0.1.2-beta',
+            'prerelease': true,
+            'draft': false,
+            'assets': [
+              {'name': 'VetPocket-v0.1.2-beta.apk', 'browser_download_url': 'https://x/012.apk'}
+            ],
+          },
+          {
+            'tag_name': 'v0.1.1',
+            'name': 'Reminders update',
+            'prerelease': false,
+            'draft': false,
+            'assets': [
+              {
+                'name': 'VetPocket-v0.1.1.apk',
+                'browser_download_url': 'https://x/011.apk',
+                'url': 'https://api.github.com/assets/1',
+                'size': 20971520,
+              }
+            ],
+          },
+        ],
+      );
+
+      expect(picked, isNotNull);
+      expect(picked!.tagName, 'v0.1.1');
+      expect(picked.formattedSize, '20.0 MB');
     });
   });
 }

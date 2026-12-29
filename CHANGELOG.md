@@ -9,3 +9,4 @@
 - Added **Medicines** manager with status filters, schedule time pickers, PRN dose logging, refill countdown bar, and live allergy/safety warning banner when adding or editing meds.
 - Added **Vet Visits** manager with Upcoming/Past views, clinic auto-fill, cost tracking, notes, and quick Mark Completed action.
 - Added **Settings** with System/Light/Dark theme switcher, tutorial replay, sample data loader, clear-data confirmation, and release roadmap preview.
+- Added **Auto-Update & Check for Updates** (`UpdateService`, `UpdateDialog`, and **Settings → App Updates**) with silent 6-hour launch auto-checks, manual update check button, beta opt-in, private-repo GitHub token or custom JSON feed support, streaming APK download progress bar, and one-tap Android installer launch.

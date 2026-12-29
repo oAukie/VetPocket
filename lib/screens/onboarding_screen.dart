@@ -46,7 +46,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       bullets: [
         (Icons.groups_rounded, 'Track unlimited pets of any species with color tags'),
         (Icons.wifi_off_rounded, 'Works 100% offline — no account or cloud needed'),
-        (Icons.update_rounded, 'Built step-by-step from 0.1.0-beta up to 0.2.0'),
+        (Icons.system_update_rounded, 'Built-in auto-update & check-for-updates (0.1.0 → 0.2.0)'),
       ],
       accent: AppColors.tealPrimary,
     ),
