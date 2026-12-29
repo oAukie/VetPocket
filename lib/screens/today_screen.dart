@@ -10,6 +10,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
 import 'expenses_screen.dart';
+import 'food_water_screen.dart';
 import 'med_form_screen.dart';
 import 'pet_detail_screen.dart';
 import 'pet_form_screen.dart';
@@ -143,6 +144,78 @@ class TodayScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.restaurant_rounded, color: cs.primary, size: 20),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Food & Water Today',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const FoodWaterScreen()),
+                          ),
+                          child: const Text('All logs'),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        StatusBadge(
+                          icon: Icons.restaurant_rounded,
+                          label:
+                              '${state.todayFeedings.length} meal${state.todayFeedings.length == 1 ? '' : 's'}',
+                          tone: BadgeTone.primary,
+                        ),
+                        StatusBadge(
+                          icon: Icons.water_drop_rounded,
+                          label:
+                              '${state.todayWaterRefills.length} water refill${state.todayWaterRefills.length == 1 ? '' : 's'}',
+                          tone: BadgeTone.info,
+                        ),
+                        if (state.lowFoodSupplies.isNotEmpty)
+                          StatusBadge(
+                            icon: Icons.warning_amber_rounded,
+                            label: '${state.lowFoodSupplies.length} low supply',
+                            tone: BadgeTone.warning,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => showLogFeedingDialog(context),
+                            icon: const Icon(Icons.restaurant_rounded, size: 17),
+                            label: const Text('Log Meal'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => showLogWaterDialog(context),
+                            icon: const Icon(Icons.water_drop_rounded, size: 17),
+                            label: const Text('Log Water'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 20),
             Row(

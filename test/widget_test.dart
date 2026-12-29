@@ -1,12 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vet_pocket/models/dose_log.dart';
 import 'package:vet_pocket/models/expense_entry.dart';
+import 'package:vet_pocket/models/feeding_log.dart';
+import 'package:vet_pocket/models/food_supply.dart';
 import 'package:vet_pocket/models/medication.dart';
 import 'package:vet_pocket/models/pet.dart';
 import 'package:vet_pocket/models/symptom_log.dart';
 import 'package:vet_pocket/models/vaccination.dart';
 import 'package:vet_pocket/models/vet_visit.dart';
 import 'package:vet_pocket/models/visit_prep_item.dart';
+import 'package:vet_pocket/models/water_log.dart';
 import 'package:vet_pocket/models/weight_log.dart';
 import 'package:vet_pocket/services/backup_service.dart';
 import 'package:vet_pocket/services/handoff_service.dart';
@@ -287,8 +290,140 @@ void main() {
       final beta2 = AppVersion.tryParse('v0.1.0-beta.2')!;
       final v015 = AppVersion.tryParse('v0.1.5')!;
       final v020 = AppVersion.tryParse('v0.2.0')!;
+      final v021 = AppVersion.tryParse('v0.2.1')!;
       expect(v015.isNewerThan(beta2), isTrue);
       expect(v020.isNewerThan(v015), isTrue);
+      expect(v021.isNewerThan(v020), isTrue);
+    });
+  });
+
+  group('Food, Water & Pantry Supplies (v0.2.1)', () {
+    test('round-trips FeedingLog, formats amountLabel, and checks FoodSupply stock', () {
+      final feeding = FeedingLog(
+        id: 'f1',
+        petId: 'p1',
+        mealType: MealType.breakfast,
+        foodName: 'Salmon Kibble',
+        amount: 1.5,
+        unit: 'cups',
+        appetite: AppetiteStatus.ateSome,
+        supplyId: 'sup-1',
+        fedAt: DateTime(2026, 12, 29, 8, 15),
+        notes: 'Added warm water',
+      );
+      expect(feeding.amountLabel, '1.5 cups');
+      final fBack = FeedingLog.fromMap(feeding.toMap());
+      expect(fBack.mealType, MealType.breakfast);
+      expect(fBack.appetite, AppetiteStatus.ateSome);
+      expect(fBack.supplyId, 'sup-1');
+
+      final wholeMeal = feeding.copyWith(amount: 2.0, unit: 'cans');
+      expect(wholeMeal.amountLabel, '2 cans');
+
+      final water = WaterLog(
+        id: 'w1',
+        petId: 'p1',
+        action: 'Fresh bowl & washed',
+        amountOz: 16.0,
+        bowlCleaned: true,
+        loggedAt: DateTime(2026, 12, 29, 9, 0),
+      );
+      final wBack = WaterLog.fromMap(water.toMap());
+      expect(wBack.bowlCleaned, isTrue);
+      expect(wBack.amountLabel, '16 oz');
+
+      final supply = FoodSupply(
+        id: 'sup-1',
+        petId: 'p1',
+        name: 'Salmon Kibble Bag',
+        remainingAmount: 3.5,
+        totalAmount: 28,
+        unit: 'cups',
+        lowThreshold: 4.0,
+        createdAt: DateTime(2026, 12, 1),
+      );
+      expect(supply.isLow, isTrue);
+      expect(supply.stockRatio, closeTo(0.125, 0.001));
+      expect(supply.remainingLabel, '3.5 / 28 cups');
+      expect(FoodSupply.fromMap(supply.toMap()).name, 'Salmon Kibble Bag');
+    });
+
+    test('includes feeding summary in Pet Sitter Handoff and v2 backups', () {
+      final pet = Pet(
+        id: 'p1',
+        name: 'Max',
+        species: PetSpecies.dog,
+        colorValue: 0xFF2A7B76,
+        createdAt: DateTime(2026, 12, 1),
+      );
+      final text = HandoffService.buildCareSummary(
+        pet: pet,
+        medications: const [],
+        upcomingVisits: const [],
+        ownerName: 'Sam',
+        formattedWeight: '30.0 lb',
+        feedingSummary: 'Salmon Kibble — 1.5 cups (Breakfast)',
+      );
+      expect(text, contains('FEEDING'));
+      expect(text, contains('Salmon Kibble — 1.5 cups'));
+
+      final v2Bundle = BackupBundle(
+        formatVersion: 2,
+        appVersion: '0.2.1',
+        exportedAt: DateTime(2026, 12, 29),
+        ownerName: 'Sam',
+        usePounds: true,
+        pets: [pet],
+        medications: const [],
+        doseLogs: const [],
+        vetVisits: const [],
+        vaccinations: const [],
+        weightLogs: const [],
+        symptomLogs: const [],
+        visitPrepItems: const [],
+        expenses: const [],
+        feedingLogs: [
+          FeedingLog(
+            id: 'f1',
+            petId: 'p1',
+            mealType: MealType.dinner,
+            foodName: 'Kibble',
+            amount: 1.0,
+            unit: 'cups',
+            fedAt: DateTime(2026, 12, 29, 18, 0),
+          ),
+        ],
+        waterLogs: [
+          WaterLog(
+            id: 'wt1',
+            petId: 'p1',
+            loggedAt: DateTime(2026, 12, 29, 18, 5),
+          ),
+        ],
+        foodSupplies: [
+          FoodSupply(
+            id: 's1',
+            name: 'Kibble Bag',
+            remainingAmount: 10,
+            totalAmount: 20,
+            unit: 'cups',
+            createdAt: DateTime(2026, 12, 1),
+          ),
+        ],
+      );
+      final decoded = BackupService.decodeBackup(BackupService.encodeBackup(v2Bundle));
+      expect(decoded.formatVersion, 2);
+      expect(decoded.feedingLogs, hasLength(1));
+      expect(decoded.waterLogs, hasLength(1));
+      expect(decoded.foodSupplies, hasLength(1));
+
+      // Backward compatibility check: v1 backup without food/water keys decodes cleanly
+      final v1Legacy = BackupService.decodeBackup(
+        '{"app":"VetPocket","format_version":1,"app_version":"0.2.0","pets":[]}',
+      );
+      expect(v1Legacy.feedingLogs, isEmpty);
+      expect(v1Legacy.waterLogs, isEmpty);
+      expect(v1Legacy.foodSupplies, isEmpty);
     });
   });
 }

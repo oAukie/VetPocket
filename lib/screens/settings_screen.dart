@@ -9,18 +9,25 @@ import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/update_dialog.dart';
 import 'expenses_screen.dart';
+import 'food_water_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   static const _roadmap = [
-    ('0.1.0-beta.2', 'Fresh Personalization Setup, Pets, Meds, Visits, Emergency Card, Auto-Update', true),
+    ('0.1.0-beta.2', 'Fresh Personalization, Pets, Meds, Visits, Emergency Card, Auto-Update', true),
     ('0.1.1', 'Local dose, vet visit & low-refill notifications with quiet hours', true),
     ('0.1.2', 'Vaccinations, weight trend chart & 10% weight-change dosage alert', true),
     ('0.1.3', 'Symptom & behavior diary with camera/gallery photo notes', true),
     ('0.1.4', 'Vet Visit Prep Checklist & expense tracking breakdown', true),
     ('0.1.5', 'Pet Sitter Handoff Card & local JSON backup/restore', true),
     ('0.2.0', 'Major update: PDF vet health summary, heatmap, search & polish', true),
+    ('0.2.1', 'Food & water refill tracker, meal amounts, repeat & pantry stock', true),
+    ('0.2.2', 'Daily feeding & water goals + meal reminder notifications (planned)', false),
+    ('0.2.3', 'Appetite/hydration shift alerts & auto vet prep link (planned)', false),
+    ('0.2.4', 'Pantry bag cost-per-day calculator & expense auto-sync (planned)', false),
+    ('0.2.5', 'Potty, litter box & habitat/tank maintenance log (planned)', false),
+    ('0.3.0', 'Major update: Custom app icon, nutrition PDF & sitter meal card', false),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -466,6 +473,18 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
+                  leading: Icon(Icons.restaurant_rounded, color: cs.primary),
+                  title: const Text('Food & Water Tracker'),
+                  subtitle: Text(
+                    '${state.todayFeedings.length} meals • ${state.todayWaterRefills.length} water refills today',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const FoodWaterScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
                   leading: Icon(Icons.payments_outlined, color: cs.primary),
                   title: const Text('Expense Breakdown'),
                   subtitle: Text('Total tracked: \$${state.totalSpending.toStringAsFixed(2)}'),
@@ -607,7 +626,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (0.1.0 → 0.2.0)',
+            'Release Roadmap (0.1.0 → 0.3.0)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -619,20 +638,26 @@ class SettingsScreen extends StatelessWidget {
                 for (int i = 0; i < _roadmap.length; i++) ...[
                   ListTile(
                     dense: true,
-                    leading: const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.mintSuccess,
+                    leading: Icon(
+                      _roadmap[i].$3
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: _roadmap[i].$3
+                          ? AppColors.mintSuccess
+                          : cs.onSurfaceVariant,
                       size: 20,
                     ),
                     title: Text(
                       'v${_roadmap[i].$1}',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: i == _roadmap.length - 1 ? cs.primary : null,
+                        color: _roadmap[i].$1 == AppConstants.appVersion
+                            ? cs.primary
+                            : null,
                       ),
                     ),
                     subtitle: Text(_roadmap[i].$2),
-                    trailing: i == _roadmap.length - 1
+                    trailing: _roadmap[i].$1 == AppConstants.appVersion
                         ? const StatusBadge(label: 'Current', tone: BadgeTone.success)
                         : null,
                   ),

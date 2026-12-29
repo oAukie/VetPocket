@@ -8,12 +8,15 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
+import '../models/feeding_log.dart';
+import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
 import '../models/visit_prep_item.dart';
+import '../models/water_log.dart';
 import '../models/weight_log.dart';
 import '../theme/app_theme.dart';
 
@@ -32,9 +35,12 @@ class BackupBundle {
   final List<SymptomLog> symptomLogs;
   final List<VisitPrepItem> visitPrepItems;
   final List<ExpenseEntry> expenses;
+  final List<FeedingLog> feedingLogs;
+  final List<WaterLog> waterLogs;
+  final List<FoodSupply> foodSupplies;
 
   const BackupBundle({
-    this.formatVersion = 1,
+    this.formatVersion = 2,
     required this.appVersion,
     required this.exportedAt,
     required this.ownerName,
@@ -48,6 +54,9 @@ class BackupBundle {
     required this.symptomLogs,
     required this.visitPrepItems,
     required this.expenses,
+    this.feedingLogs = const [],
+    this.waterLogs = const [],
+    this.foodSupplies = const [],
   });
 
   int get totalRecords =>
@@ -59,7 +68,10 @@ class BackupBundle {
       weightLogs.length +
       symptomLogs.length +
       visitPrepItems.length +
-      expenses.length;
+      expenses.length +
+      feedingLogs.length +
+      waterLogs.length +
+      foodSupplies.length;
 
   Map<String, dynamic> toJson() => {
         'app': AppConstants.appName,
@@ -77,6 +89,9 @@ class BackupBundle {
         'symptom_logs': symptomLogs.map((e) => e.toMap()).toList(),
         'visit_prep_items': visitPrepItems.map((e) => e.toMap()).toList(),
         'expenses': expenses.map((e) => e.toMap()).toList(),
+        'feeding_logs': feedingLogs.map((e) => e.toMap()).toList(),
+        'water_logs': waterLogs.map((e) => e.toMap()).toList(),
+        'food_supplies': foodSupplies.map((e) => e.toMap()).toList(),
       };
 
   static BackupBundle fromJson(Map<String, dynamic> json) {
@@ -105,6 +120,9 @@ class BackupBundle {
       symptomLogs: parseList('symptom_logs', SymptomLog.fromMap),
       visitPrepItems: parseList('visit_prep_items', VisitPrepItem.fromMap),
       expenses: parseList('expenses', ExpenseEntry.fromMap),
+      feedingLogs: parseList('feeding_logs', FeedingLog.fromMap),
+      waterLogs: parseList('water_logs', WaterLog.fromMap),
+      foodSupplies: parseList('food_supplies', FoodSupply.fromMap),
     );
   }
 }
@@ -139,7 +157,8 @@ class BackupService {
         files: [XFile(path, mimeType: 'application/json')],
         subject: 'VetPocket Backup ($stamp)',
         text: 'VetPocket offline backup exported on $stamp '
-            '(${bundle.pets.length} pets, ${bundle.medications.length} meds).',
+            '(${bundle.pets.length} pets, ${bundle.medications.length} meds, '
+            '${bundle.feedingLogs.length} feedings).',
       ),
     );
     return path;

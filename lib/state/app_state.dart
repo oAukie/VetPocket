@@ -6,12 +6,15 @@ import '../data/app_database.dart';
 import '../data/sample_data.dart';
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
+import '../models/feeding_log.dart';
+import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
 import '../models/visit_prep_item.dart';
+import '../models/water_log.dart';
 import '../models/weight_log.dart';
 import '../services/backup_service.dart';
 import '../services/notification_service.dart';
@@ -102,6 +105,9 @@ class AppState extends ChangeNotifier {
   List<SymptomLog> _symptomLogs = [];
   List<VisitPrepItem> _visitPrepItems = [];
   List<ExpenseEntry> _expenses = [];
+  List<FeedingLog> _feedingLogs = [];
+  List<WaterLog> _waterLogs = [];
+  List<FoodSupply> _foodSupplies = [];
 
   // Getters
   bool get isInitialized => _isInitialized;
@@ -136,6 +142,9 @@ class AppState extends ChangeNotifier {
   List<SymptomLog> get symptomLogs => List.unmodifiable(_symptomLogs);
   List<VisitPrepItem> get visitPrepItems => List.unmodifiable(_visitPrepItems);
   List<ExpenseEntry> get expenses => List.unmodifiable(_expenses);
+  List<FeedingLog> get feedingLogs => List.unmodifiable(_feedingLogs);
+  List<WaterLog> get waterLogs => List.unmodifiable(_waterLogs);
+  List<FoodSupply> get foodSupplies => List.unmodifiable(_foodSupplies);
 
   String get todayKey => DoseLog.formatDateKey(DateTime.now());
 
@@ -213,6 +222,9 @@ class AppState extends ChangeNotifier {
     _symptomLogs = await _db.getSymptomLogs();
     _visitPrepItems = await _db.getVisitPrepItems();
     _expenses = await _db.getExpenses();
+    _feedingLogs = await _db.getFeedingLogs();
+    _waterLogs = await _db.getWaterLogs();
+    _foodSupplies = await _db.getFoodSupplies();
     notifyListeners();
   }
 
@@ -821,8 +833,112 @@ class AppState extends ChangeNotifier {
     await reloadAll();
   }
 
-  // ---- Backup & Restore (v0.1.5) ----
+  // ---- Food, Water & Pantry Supplies (v0.2.1) ----
+  List<FeedingLog> feedingLogsForPet(String petId) =>
+      _feedingLogs.where((f) => f.petId == petId).toList();
+
+  List<WaterLog> waterLogsForPet(String petId) =>
+      _waterLogs.where((w) => w.petId == petId).toList();
+
+  List<FoodSupply> foodSuppliesForPet(String petId) =>
+      _foodSupplies.where((s) => s.petId.isEmpty || s.petId == petId).toList();
+
+  List<FoodSupply> get lowFoodSupplies =>
+      _foodSupplies.where((s) => s.isLow).toList();
+
+  bool _isToday(DateTime dt) {
+    final now = DateTime.now();
+    return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+  }
+
+  List<FeedingLog> get todayFeedings =>
+      _feedingLogs.where((f) => _isToday(f.fedAt)).toList();
+
+  List<WaterLog> get todayWaterRefills =>
+      _waterLogs.where((w) => _isToday(w.loggedAt)).toList();
+
+  FeedingLog? lastFeedingForPet(String petId) {
+    for (final f in _feedingLogs) {
+      if (f.petId == petId) return f;
+    }
+    return null;
+  }
+
+  FoodSupply? foodSupplyById(String id) {
+    for (final s in _foodSupplies) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  Future<void> saveFeedingLog(
+    FeedingLog log, {
+    bool deductFromSupply = true,
+  }) async {
+    final isNew = log.id.isEmpty;
+    final toSave = isNew ? log.copyWith(id: _uuid.v4()) : log;
+    await _db.upsertFeedingLog(toSave);
+
+    // Auto-deduct stock only on new feedings linked to a supply with matching unit.
+    if (isNew && deductFromSupply && toSave.supplyId.isNotEmpty) {
+      final supply = foodSupplyById(toSave.supplyId);
+      if (supply != null && supply.unit.toLowerCase() == toSave.unit.toLowerCase()) {
+        final nextRem = (supply.remainingAmount - toSave.amount).clamp(0.0, 999999.0);
+        await _db.upsertFoodSupply(supply.copyWith(remainingAmount: nextRem));
+      }
+    }
+    await reloadAll();
+  }
+
+  Future<void> deleteFeedingLog(String id) async {
+    await _db.deleteFeedingLog(id);
+    await reloadAll();
+  }
+
+  Future<void> repeatLastMeal(String petId) async {
+    final last = lastFeedingForPet(petId);
+    if (last == null) return;
+    await saveFeedingLog(last.copyWith(id: '', fedAt: DateTime.now()));
+  }
+
+  Future<void> saveWaterLog(WaterLog log) async {
+    final toSave = log.id.isEmpty ? log.copyWith(id: _uuid.v4()) : log;
+    await _db.upsertWaterLog(toSave);
+    await reloadAll();
+  }
+
+  Future<void> deleteWaterLog(String id) async {
+    await _db.deleteWaterLog(id);
+    await reloadAll();
+  }
+
+  Future<void> saveFoodSupply(FoodSupply supply) async {
+    final toSave = supply.id.isEmpty ? supply.copyWith(id: _uuid.v4()) : supply;
+    await _db.upsertFoodSupply(toSave);
+    await reloadAll();
+  }
+
+  Future<void> restockFoodSupply(FoodSupply supply, {double? amount}) async {
+    final newRem = amount ?? supply.totalAmount;
+    final newTotal = newRem > supply.totalAmount ? newRem : supply.totalAmount;
+    await _db.upsertFoodSupply(
+      supply.copyWith(
+        remainingAmount: newRem,
+        totalAmount: newTotal,
+        lastRefilledAt: DateTime.now(),
+      ),
+    );
+    await reloadAll();
+  }
+
+  Future<void> deleteFoodSupply(String id) async {
+    await _db.deleteFoodSupply(id);
+    await reloadAll();
+  }
+
+  // ---- Backup & Restore (v0.1.5 / v0.2.1 formatVersion 2) ----
   BackupBundle buildBackupBundle() => BackupBundle(
+        formatVersion: 2,
         appVersion: AppConstants.appVersion,
         exportedAt: DateTime.now(),
         ownerName: _ownerName,
@@ -836,6 +952,9 @@ class AppState extends ChangeNotifier {
         symptomLogs: _symptomLogs,
         visitPrepItems: _visitPrepItems,
         expenses: _expenses,
+        feedingLogs: _feedingLogs,
+        waterLogs: _waterLogs,
+        foodSupplies: _foodSupplies,
       );
 
   Future<void> restoreFromBackup(
@@ -871,6 +990,15 @@ class AppState extends ChangeNotifier {
     }
     for (final e in bundle.expenses) {
       await _db.upsertExpense(e);
+    }
+    for (final fs in bundle.foodSupplies) {
+      await _db.upsertFoodSupply(fs);
+    }
+    for (final f in bundle.feedingLogs) {
+      await _db.upsertFeedingLog(f);
+    }
+    for (final wt in bundle.waterLogs) {
+      await _db.upsertWaterLog(wt);
     }
     if (bundle.ownerName.isNotEmpty) {
       await setOwnerProfile(name: bundle.ownerName, usePounds: bundle.usePounds);

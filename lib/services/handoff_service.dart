@@ -12,6 +12,7 @@ class HandoffService {
     required List<VetVisit> upcomingVisits,
     required String ownerName,
     required String formattedWeight,
+    String feedingSummary = '',
   }) {
     final buf = StringBuffer();
     final activeMeds = medications.where((m) => m.isActive).toList();
@@ -33,6 +34,11 @@ class HandoffService {
       if (pet.doNotGive.isNotEmpty) {
         buf.writeln('• DO NOT GIVE: ${pet.doNotGive.join(', ')}');
       }
+    }
+
+    if (feedingSummary.trim().isNotEmpty) {
+      buf.writeln('\n🍽️ FEEDING');
+      buf.writeln('• ${feedingSummary.trim()}');
     }
 
     buf.writeln('\n💊 ACTIVE MEDICATIONS (${activeMeds.length})');

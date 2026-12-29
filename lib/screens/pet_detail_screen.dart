@@ -20,6 +20,7 @@ import '../widgets/handoff_sheet.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/weight_trend_chart.dart';
+import 'food_water_screen.dart';
 import 'med_form_screen.dart';
 import 'pet_form_screen.dart';
 import 'visit_form_screen.dart';
@@ -383,9 +384,12 @@ class PetDetailScreen extends StatelessWidget {
     final weightLogs = state.weightLogsForPet(pet.id);
     final symptoms = state.symptomLogsForPet(pet.id);
     final dosageAlerts = state.dosageAlertsForPet(pet);
+    final feedings = state.feedingLogsForPet(pet.id);
+    final waters = state.waterLogsForPet(pet.id);
+    final supplies = state.foodSuppliesForPet(pet.id);
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(pet.name),
@@ -419,14 +423,20 @@ class PetDetailScreen extends StatelessWidget {
             IconButton(
               tooltip: 'Pet Sitter Handoff',
               icon: const Icon(Icons.share_outlined),
-              onPressed: () => showHandoffSheet(
-                context,
-                pet: pet,
-                medications: meds,
-                upcomingVisits: upcomingVisits,
-                ownerName: state.ownerName,
-                formattedWeight: state.formatWeight(state.currentWeightKgForPet(pet)),
-              ),
+              onPressed: () {
+                final lastMeal = state.lastFeedingForPet(pet.id);
+                showHandoffSheet(
+                  context,
+                  pet: pet,
+                  medications: meds,
+                  upcomingVisits: upcomingVisits,
+                  ownerName: state.ownerName,
+                  formattedWeight: state.formatWeight(state.currentWeightKgForPet(pet)),
+                  feedingSummary: lastMeal != null
+                      ? '${lastMeal.foodName} — ${lastMeal.amountLabel} (${lastMeal.mealType.label})'
+                      : '',
+                );
+              },
             ),
             IconButton(
               tooltip: 'Edit Pet',
@@ -437,10 +447,12 @@ class PetDetailScreen extends StatelessWidget {
             ),
           ],
           bottom: const TabBar(
-            isScrollable: false,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Overview'),
               Tab(text: 'Health'),
+              Tab(text: 'Food'),
               Tab(text: 'Diary'),
               Tab(text: 'Visits'),
             ],
@@ -821,7 +833,190 @@ class PetDetailScreen extends StatelessWidget {
               ],
             ),
 
-            // ---- TAB 3: SYMPTOM DIARY ----
+            // ---- TAB 3: FOOD & WATER ----
+            ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => showLogFeedingDialog(
+                          context,
+                          initialPetId: pet.id,
+                        ),
+                        icon: const Icon(Icons.restaurant_rounded, size: 17),
+                        label: const Text('Log Meal'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => showLogWaterDialog(
+                          context,
+                          initialPetId: pet.id,
+                        ),
+                        icon: const Icon(Icons.water_drop_rounded, size: 17),
+                        label: const Text('Log Water'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (state.lastFeedingForPet(pet.id) != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await state.repeatLastMeal(pet.id);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Repeated last meal for ${pet.name}!')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.replay_rounded, size: 17),
+                    label: Text(
+                      'Repeat: ${state.lastFeedingForPet(pet.id)!.foodName} '
+                      '(${state.lastFeedingForPet(pet.id)!.amountLabel})',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Text(
+                      'Pantry Supplies (${supplies.length})',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () => showFoodSupplyDialog(
+                        context,
+                        initialPetId: pet.id,
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text('Add'),
+                    ),
+                  ],
+                ),
+                if (supplies.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        'No food bags or cans tracked yet.',
+                        style: TextStyle(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  )
+                else
+                  ...supplies.map((s) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Card(
+                          child: ListTile(
+                            leading: Icon(
+                              Icons.inventory_2_outlined,
+                              color: s.isLow ? AppColors.amberWarn : cs.primary,
+                            ),
+                            title: Text(
+                              s.name,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(s.remainingLabel),
+                            trailing: StatusBadge(
+                              label: s.isLow ? 'Low' : 'Stocked',
+                              tone: s.isLow ? BadgeTone.warning : BadgeTone.success,
+                            ),
+                            onTap: () => showFoodSupplyDialog(context, existing: s),
+                          ),
+                        ),
+                      )),
+                const SizedBox(height: 16),
+                Text(
+                  'Recent Feedings (${feedings.length})',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                if (feedings.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        'No meals logged yet for ${pet.name}.',
+                        style: TextStyle(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  )
+                else
+                  ...feedings.take(15).map((f) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Card(
+                          child: ListTile(
+                            dense: true,
+                            leading: Icon(Icons.restaurant_rounded, color: cs.primary, size: 20),
+                            title: Text(
+                              '${f.foodName} • ${f.amountLabel}',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              '${f.mealType.label} • ${DateFormat('MMM d, h:mm a').format(f.fedAt)}',
+                            ),
+                            trailing: StatusBadge(
+                              label: f.appetite.label,
+                              tone: f.appetite.name == 'refused'
+                                  ? BadgeTone.danger
+                                  : BadgeTone.success,
+                            ),
+                          ),
+                        ),
+                      )),
+                const SizedBox(height: 16),
+                Text(
+                  'Recent Water Refills (${waters.length})',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                if (waters.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        'No water refills logged yet for ${pet.name}.',
+                        style: TextStyle(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  )
+                else
+                  ...waters.take(15).map((w) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Card(
+                          child: ListTile(
+                            dense: true,
+                            leading: const Icon(
+                              Icons.water_drop_rounded,
+                              color: AppColors.skyInfo,
+                              size: 20,
+                            ),
+                            title: Text(
+                              '${w.action}${w.amountLabel.isNotEmpty ? ' • ${w.amountLabel}' : ''}',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              '${DateFormat('MMM d, h:mm a').format(w.loggedAt)}'
+                              '${w.bowlCleaned ? ' • Bowl washed' : ''}',
+                            ),
+                          ),
+                        ),
+                      )),
+              ],
+            ),
+
+            // ---- TAB 4: SYMPTOM DIARY ----
             ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [

@@ -3,16 +3,19 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
+import '../models/feeding_log.dart';
+import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
 import '../models/visit_prep_item.dart';
+import '../models/water_log.dart';
 import '../models/weight_log.dart';
 
 class AppDatabase {
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String dbName = 'vetpocket.db';
 
   AppDatabase._();
@@ -35,11 +38,13 @@ class AppDatabase {
         await _createV2Tables(db);
         await _createV3Tables(db);
         await _createV4Tables(db);
+        await _createV5Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _createV2Tables(db);
         if (oldVersion < 3) await _createV3Tables(db);
         if (oldVersion < 4) await _createV4Tables(db);
+        if (oldVersion < 5) await _createV5Tables(db);
       },
     );
     return _db!;
@@ -191,6 +196,52 @@ class AppDatabase {
         title TEXT NOT NULL,
         amount REAL NOT NULL,
         date TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static Future<void> _createV5Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS food_supplies (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        remaining_amount REAL NOT NULL DEFAULT 0,
+        total_amount REAL NOT NULL DEFAULT 0,
+        unit TEXT NOT NULL DEFAULT 'cups',
+        low_threshold REAL NOT NULL DEFAULT 4,
+        last_refilled_at TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS feeding_logs (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        meal_type TEXT NOT NULL DEFAULT 'other',
+        food_name TEXT NOT NULL DEFAULT '',
+        amount REAL NOT NULL DEFAULT 1,
+        unit TEXT NOT NULL DEFAULT 'cups',
+        appetite TEXT NOT NULL DEFAULT 'ateAll',
+        supply_id TEXT NOT NULL DEFAULT '',
+        fed_at TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS water_logs (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        action TEXT NOT NULL DEFAULT 'Refilled',
+        amount_oz REAL,
+        bowl_cleaned INTEGER NOT NULL DEFAULT 0,
+        logged_at TEXT NOT NULL,
         notes TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
       )
@@ -357,6 +408,57 @@ class AppDatabase {
     await db.delete('expenses', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Food Supplies (v0.2.1) ----
+  Future<List<FoodSupply>> getFoodSupplies() async {
+    final db = await database;
+    final rows = await db.query('food_supplies', orderBy: 'created_at ASC');
+    return rows.map(FoodSupply.fromMap).toList();
+  }
+
+  Future<void> upsertFoodSupply(FoodSupply supply) async {
+    final db = await database;
+    await db.insert('food_supplies', supply.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteFoodSupply(String id) async {
+    final db = await database;
+    await db.delete('food_supplies', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Feeding Logs (v0.2.1) ----
+  Future<List<FeedingLog>> getFeedingLogs({int limit = 1000}) async {
+    final db = await database;
+    final rows = await db.query('feeding_logs', orderBy: 'fed_at DESC', limit: limit);
+    return rows.map(FeedingLog.fromMap).toList();
+  }
+
+  Future<void> upsertFeedingLog(FeedingLog log) async {
+    final db = await database;
+    await db.insert('feeding_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteFeedingLog(String id) async {
+    final db = await database;
+    await db.delete('feeding_logs', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Water Logs (v0.2.1) ----
+  Future<List<WaterLog>> getWaterLogs({int limit = 1000}) async {
+    final db = await database;
+    final rows = await db.query('water_logs', orderBy: 'logged_at DESC', limit: limit);
+    return rows.map(WaterLog.fromMap).toList();
+  }
+
+  Future<void> upsertWaterLog(WaterLog log) async {
+    final db = await database;
+    await db.insert('water_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteWaterLog(String id) async {
+    final db = await database;
+    await db.delete('water_logs', where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---- Utility ----
   Future<void> clearAllData() async {
     final db = await database;
@@ -366,6 +468,9 @@ class AppDatabase {
       await txn.delete('symptom_logs');
       await txn.delete('weight_logs');
       await txn.delete('vaccinations');
+      await txn.delete('feeding_logs');
+      await txn.delete('water_logs');
+      await txn.delete('food_supplies');
       await txn.delete('dose_logs');
       await txn.delete('vet_visits');
       await txn.delete('medications');

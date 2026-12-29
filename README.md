@@ -2,9 +2,9 @@
 
 **VetPocket** is a warm, offline-first Android app for tracking your pets' **medicines**, **dose history**, **vaccinations**, **weights**, **symptoms & photos**, **vet visits**, **expenses**, and **emergency safety info** — distributed directly as a sideloadable APK.
 
-## Current Version: `v0.2.0` (build 8)
+## Current Version: `v0.2.1` (build 9)
 
-All milestones from **`v0.1.0-beta`** through **`v0.1.1` → `v0.1.5` → `v0.2.0`** are complete! See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+Completed `v0.1.0-beta` → `v0.2.0` **plus** `v0.2.1` Food & Water Tracker! See [ROADMAP.md](ROADMAP.md) for the `v0.2.2 → v0.3.0` plan and [CHANGELOG.md](CHANGELOG.md) for notes.
 
 ## Feature Highlights (`v0.2.0`)
 - **Fresh Personalized Onboarding** — Always starts clean; asks your name, `lb`/`kg` preference, auto-update toggle, and optional first pet.
