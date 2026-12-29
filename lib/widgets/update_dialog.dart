@@ -7,6 +7,14 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'status_badge.dart';
 
+String formatReleaseNotes(String raw) {
+  return raw
+      .replaceAll('**', '')
+      .replaceAll('`', '')
+      .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+      .trim();
+}
+
 Future<void> showUpdateDialog(BuildContext context, UpdateInfo update) {
   return showDialog<void>(
     context: context,
@@ -145,7 +153,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  u.notes,
+                  formatReleaseNotes(u.notes),
                   style: const TextStyle(fontSize: 13, height: 1.4),
                 ),
               ),

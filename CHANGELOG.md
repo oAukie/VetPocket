@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (build 15) — Permanent Release Signing Fix
+- Fixed **"App not installed"** error during in-place APK auto-updates by switching CI releases from ephemeral random debug keys to a **permanent VetPocket release keystore** stored securely in GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
+- Note: Upgrading *from* an older debug-signed build (`v0.2.1` or `v0.3.0`) to `v0.3.1` requires a **one-time uninstall** (export a JSON backup first, uninstall old app, install `v0.3.1`, then restore your backup). **Every update after `v0.3.1` will update smoothly in-place with zero data loss!**
+- Removed the stale **"Private GitHub Repo Setup"** banner from Settings (since `oAukie/VetPocket` is now public — the banner only appears if an auth error actually happens).
+- Cleaned raw markdown (`**`, `` ` ``, `#`) out of **Update Available** release notes in `UpdateDialog`.
+- Upgraded CI `actions/setup-java@v4` to `@v5`.
+
 ## 0.3.0 (build 14) — Major Update (Includes v0.2.2–v0.2.5)
 - **v0.3.0** — Replaced default launcher icon with custom **VetPocket** teal/sage rounded paw + medical cross Android icons across all densities (`mdpi`–`xxxhdpi`).
 - **v0.3.0** — Expanded **PDF Vet Health Summary** with Nutrition & Hydration targets, recent feedings table, water refills, pantry stock, and Care/Maintenance logs.

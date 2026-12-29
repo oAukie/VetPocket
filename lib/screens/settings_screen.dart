@@ -28,6 +28,7 @@ class SettingsScreen extends StatelessWidget {
     ('0.2.4', 'Pantry bag cost-per-day calculator & expense auto-sync', true),
     ('0.2.5', 'Potty, litter box & habitat/tank maintenance log', true),
     ('0.3.0', 'Major update: Custom app icon, nutrition PDF & sitter meal card', true),
+    ('0.3.1', 'Permanent release signing for seamless in-place APK updates', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -411,9 +412,8 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const Divider(),
                 ],
-                if (state.lastUpdateResult?.status == UpdateCheckStatus.authRequired ||
-                    (state.githubUpdateToken.isEmpty &&
-                        state.customUpdateFeedUrl.isEmpty)) ...[
+                if (state.lastUpdateResult?.status ==
+                    UpdateCheckStatus.authRequired) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                     child: Container(

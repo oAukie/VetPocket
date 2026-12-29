@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create/update (e.g., v0.1.0-beta)'
+        description: 'Release tag to create/update (e.g., v0.3.1)'
         required: true
         type: string
       prerelease:
         description: 'Mark as pre-release'
         required: false
-        default: true
+        default: false
         type: boolean
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -62,6 +62,23 @@ jobs:
           echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
+      - name: Decode Android release keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            KS_PATH="${{ runner.temp }}/vetpocket-release.jks"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            echo "ANDROID_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore decoded."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; falling back to debug keystore."
+          fi
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -71,6 +88,10 @@ jobs:
           flutter test
 
       - name: Build release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release \
             --build-name="${{ steps.version.outputs.build_name }}" \
@@ -110,7 +131,7 @@ jobs:
             gh release create "$TAG" "$APK" \
               --title "VetPocket ${TAG}" \
               $PRE_FLAG \
-              --notes "Download **${APK}** below and install it on your Android device (sideloading enabled).
+              --notes "Download ${APK} below and install on your Android device (signed with VetPocket's permanent release key for smooth in-app updates).
 
-          **SHA-256:** \`${SHA}\`"
+          SHA-256: ${SHA}"
           fi
