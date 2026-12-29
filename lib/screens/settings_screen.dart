@@ -1,0 +1,231 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/status_badge.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  static const _roadmap = [
+    ('0.1.0-beta', 'Foundation: Tutorial, Pets, Meds, Vet Visits, Emergency Card', true),
+    ('0.1.1', 'Local dose & vet appointment notification reminders', false),
+    ('0.1.2', 'Vaccinations, weight chart & 10% weight-change dosage alert', false),
+    ('0.1.3', 'Symptom & behavior diary with photo notes', false),
+    ('0.1.4', 'Vet Visit Prep Checklist & expense tracking breakdown', false),
+    ('0.1.5', 'Pet Sitter Handoff Card & local JSON backup/restore', false),
+    ('0.2.0', 'Major update: PDF vet health summary & full polish', false),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final cs = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.pets_rounded, color: cs.primary, size: 26),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          AppConstants.appName,
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          'Offline-first Android pet health tracker',
+                          style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const StatusBadge(
+                    label: 'v${AppConstants.appVersion}',
+                    tone: BadgeTone.primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Appearance',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('System'),
+                    icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Light'),
+                    icon: Icon(Icons.light_mode_rounded, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Dark'),
+                    icon: Icon(Icons.dark_mode_rounded, size: 18),
+                  ),
+                ],
+                selected: {state.themeMode},
+                onSelectionChanged: (sel) => state.setThemeMode(sel.first),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Help & Data',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.school_outlined, color: cs.primary),
+                  title: const Text('Replay Onboarding Tutorial'),
+                  subtitle: const Text('Walk through the 5-step intro guide again'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => state.reopenOnboarding(),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.explore_outlined, color: cs.primary),
+                  title: const Text('Load Sample Pets'),
+                  subtitle: const Text('Adds Milo (dog), Cleo (cat), and Pip (gecko)'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    await state.loadDemoData();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Sample pets, meds, and visits loaded.'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_forever_outlined,
+                    color: AppColors.coralAlert,
+                  ),
+                  title: const Text('Clear All Local Data'),
+                  subtitle: Text(
+                    '${state.pets.length} pets • ${state.medications.length} meds • ${state.vetVisits.length} visits',
+                  ),
+                  onTap: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Clear all data?'),
+                        content: const Text(
+                          'This permanently deletes all pets, medications, dose history, and vet visits on this device.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.coralAlert,
+                            ),
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            child: const Text('Clear All'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true && context.mounted) {
+                      await state.resetAllData();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('All local data cleared.')),
+                        );
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Release Roadmap (0.1.0-beta → 0.2.0)',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                for (int i = 0; i < _roadmap.length; i++) ...[
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      _roadmap[i].$3
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: _roadmap[i].$3
+                          ? AppColors.mintSuccess
+                          : cs.onSurfaceVariant,
+                      size: 20,
+                    ),
+                    title: Text(
+                      'v${_roadmap[i].$1}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _roadmap[i].$3 ? cs.primary : null,
+                      ),
+                    ),
+                    subtitle: Text(_roadmap[i].$2),
+                    trailing: _roadmap[i].$3
+                        ? const StatusBadge(
+                            label: 'Current',
+                            tone: BadgeTone.success,
+                          )
+                        : null,
+                  ),
+                  if (i < _roadmap.length - 1) const Divider(),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

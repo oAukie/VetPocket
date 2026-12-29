@@ -1,0 +1,651 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/emergency_card_sheet.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/pet_avatar.dart';
+import '../widgets/status_badge.dart';
+import 'med_form_screen.dart';
+import 'pet_form_screen.dart';
+import 'visit_form_screen.dart';
+
+class TodayScreen extends StatelessWidget {
+  final ValueChanged<int> onNavigateTab;
+
+  const TodayScreen({super.key, required this.onNavigateTab});
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final cs = Theme.of(context).colorScheme;
+    final todayItems = state.todaySchedule;
+    final lowRefills = state.lowRefillMedications;
+    final upcoming = state.upcomingVisits;
+    final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _greeting(),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+            ),
+            Text(
+              dateLabel,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+            ),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Center(
+              child: StatusBadge(
+                label: 'v${AppConstants.appVersion}',
+                tone: BadgeTone.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: state.reloadAll,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            _AdherenceHeroCard(
+              given: state.todayGivenCount,
+              total: state.todayTotalCount,
+              petCount: state.pets.length,
+              upcomingCount: upcoming.length,
+              lowRefillCount: lowRefills.length,
+            ),
+            const SizedBox(height: 16),
+            _QuickActionsRow(
+              onAddPet: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PetFormScreen()),
+              ),
+              onAddMed: () {
+                if (state.pets.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Add a pet first before adding medicine.')),
+                  );
+                  return;
+                }
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MedFormScreen()),
+                );
+              },
+              onAddVisit: () {
+                if (state.pets.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Add a pet first before adding a vet visit.')),
+                  );
+                  return;
+                }
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const VisitFormScreen()),
+                );
+              },
+            ),
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                Text(
+                  "Today's Medicines",
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const Spacer(),
+                if (todayItems.isNotEmpty)
+                  Text(
+                    '${state.todayGivenCount}/${state.todayTotalCount} given',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: cs.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (state.pets.isEmpty)
+              EmptyStateCard(
+                icon: Icons.pets_rounded,
+                title: 'Add your first pet',
+                message:
+                    'Start by creating a pet profile with species, weight, allergies, and vet info.',
+                actionLabel: 'Add Pet',
+                onAction: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PetFormScreen()),
+                ),
+              )
+            else if (todayItems.isEmpty)
+              EmptyStateCard(
+                icon: Icons.check_circle_outline_rounded,
+                title: 'No doses scheduled today',
+                message:
+                    'Add a daily, weekly, or monthly medicine to see your unified checklist here.',
+                actionLabel: 'Add Medicine',
+                onAction: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MedFormScreen()),
+                ),
+              )
+            else
+              ...todayItems.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _TodayDoseTile(item: item),
+                ),
+              ),
+            if (lowRefills.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Text(
+                    'Refill Alerts',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => onNavigateTab(2),
+                    child: const Text('See all'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ...lowRefills.take(3).map((med) {
+                final pet = state.petById(med.petId);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.amberSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.inventory_2_outlined,
+                          color: AppColors.amberWarn,
+                        ),
+                      ),
+                      title: Text(
+                        '${med.name}${pet != null ? ' • ${pet.name}' : ''}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(med.remainingLabel),
+                      trailing: const StatusBadge(
+                        label: 'Low',
+                        tone: BadgeTone.warning,
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => MedFormScreen(existing: med),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Text(
+                  'Next Vet Visit',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => onNavigateTab(3),
+                  child: const Text('All visits'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (upcoming.isEmpty)
+              Card(
+                child: ListTile(
+                  leading: Icon(Icons.event_available_outlined, color: cs.primary),
+                  title: const Text('No upcoming vet visits'),
+                  subtitle: const Text('Tap to schedule a checkup or refill visit.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    if (state.pets.isEmpty) {
+                      onNavigateTab(1);
+                      return;
+                    }
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const VisitFormScreen()),
+                    );
+                  },
+                ),
+              )
+            else
+              _NextVisitCard(
+                visit: upcoming.first,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => VisitFormScreen(existing: upcoming.first),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdherenceHeroCard extends StatelessWidget {
+  final int given;
+  final int total;
+  final int petCount;
+  final int upcomingCount;
+  final int lowRefillCount;
+
+  const _AdherenceHeroCard({
+    required this.given,
+    required this.total,
+    required this.petCount,
+    required this.upcomingCount,
+    required this.lowRefillCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ratio = total == 0 ? 1.0 : given / total;
+    final percent = (ratio * 100).round();
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF1D4340), Color(0xFF17312E)]
+              : const [AppColors.tealPrimary, AppColors.tealDeep],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 72,
+            height: 72,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CircularProgressIndicator(
+                  value: ratio,
+                  strokeWidth: 7,
+                  backgroundColor: Colors.white.withValues(alpha: 0.22),
+                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                  strokeCap: StrokeCap.round,
+                ),
+                Center(
+                  child: Text(
+                    total == 0 ? '—' : '$percent%',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  total == 0
+                      ? 'Ready to track'
+                      : given == total
+                          ? 'All doses done today!'
+                          : '${total - given} dose${total - given == 1 ? '' : 's'} remaining today',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: [
+                    _MiniMetric(label: 'Pets', value: '$petCount'),
+                    _MiniMetric(label: 'Visits', value: '$upcomingCount'),
+                    _MiniMetric(label: 'Refills', value: '$lowRefillCount'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniMetric extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _MiniMetric({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        '$value $label',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionsRow extends StatelessWidget {
+  final VoidCallback onAddPet;
+  final VoidCallback onAddMed;
+  final VoidCallback onAddVisit;
+
+  const _QuickActionsRow({
+    required this.onAddPet,
+    required this.onAddMed,
+    required this.onAddVisit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _QuickActionChip(
+            icon: Icons.pets_rounded,
+            label: 'Add Pet',
+            onTap: onAddPet,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _QuickActionChip(
+            icon: Icons.medication_rounded,
+            label: 'Add Med',
+            onTap: onAddMed,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _QuickActionChip(
+            icon: Icons.event_rounded,
+            label: 'Add Visit',
+            onTap: onAddVisit,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _QuickActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          child: Column(
+            children: [
+              Icon(icon, color: cs.primary, size: 22),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayDoseTile extends StatelessWidget {
+  final TodayDoseItem item;
+
+  const _TodayDoseTile({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.read<AppState>();
+    final cs = Theme.of(context).colorScheme;
+    final given = item.isGiven;
+    final givenTimeLabel = given
+        ? DateFormat('h:mm a').format(item.log!.givenAt)
+        : null;
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => state.toggleDoseGiven(item),
+        onLongPress: () => showEmergencyCardSheet(
+          context,
+          pet: item.pet,
+          activeMedications: state
+              .medicationsForPet(item.pet.id)
+              .where((m) => m.isActive)
+              .toList(),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              PetAvatar(pet: item.pet, size: 44),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.medication.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              decoration:
+                                  given ? TextDecoration.lineThrough : null,
+                              color: given ? cs.onSurfaceVariant : null,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        StatusBadge(
+                          label: item.scheduledSlot,
+                          tone: given ? BadgeTone.success : BadgeTone.neutral,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${item.pet.name} • ${item.medication.dosage}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    if (given)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          'Given at $givenTimeLabel (tap to undo)',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.mintSuccess,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else if (item.medication.isLowRefill)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: StatusBadge(
+                          label: 'Refill soon (${item.medication.remainingLabel})',
+                          icon: Icons.warning_amber_rounded,
+                          tone: BadgeTone.warning,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: given ? AppColors.mintSuccess : Colors.transparent,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: given
+                        ? AppColors.mintSuccess
+                        : cs.outline.withValues(alpha: 0.6),
+                    width: 2,
+                  ),
+                ),
+                child: given
+                    ? const Icon(Icons.check_rounded, color: Colors.white, size: 20)
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NextVisitCard extends StatelessWidget {
+  final dynamic visit;
+  final VoidCallback onTap;
+
+  const _NextVisitCard({required this.visit, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.read<AppState>();
+    final pet = state.petById(visit.petId);
+    final cs = Theme.of(context).colorScheme;
+    final dateText = DateFormat('EEE, MMM d • h:mm a').format(visit.dateTime);
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              if (pet != null)
+                PetAvatar(pet: pet, size: 46)
+              else
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(Icons.local_hospital_rounded, color: cs.primary),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      visit.reason.isEmpty ? 'Vet Visit' : visit.reason,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${pet?.name ?? 'Pet'} • ${visit.clinicName.isEmpty ? 'Clinic TBD' : visit.clinicName}',
+                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 6),
+                    StatusBadge(
+                      label: dateText,
+                      icon: Icons.schedule_rounded,
+                      tone: BadgeTone.info,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

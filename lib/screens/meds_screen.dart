@@ -1,0 +1,226 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../models/medication.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/pet_avatar.dart';
+import '../widgets/status_badge.dart';
+import 'med_form_screen.dart';
+
+class MedsScreen extends StatefulWidget {
+  const MedsScreen({super.key});
+
+  @override
+  State<MedsScreen> createState() => _MedsScreenState();
+}
+
+class _MedsScreenState extends State<MedsScreen> {
+  MedicationStatus? _filterStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final cs = Theme.of(context).colorScheme;
+    final meds = _filterStatus == null
+        ? state.medications
+        : state.medications.where((m) => m.status == _filterStatus).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Medicines'),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          if (state.pets.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Add a pet first before adding medicine.')),
+            );
+            return;
+          }
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const MedFormScreen()),
+          );
+        },
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add Med'),
+      ),
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              children: [
+                FilterChip(
+                  label: const Text('All'),
+                  selected: _filterStatus == null,
+                  onSelected: (_) => setState(() => _filterStatus = null),
+                ),
+                const SizedBox(width: 8),
+                ...MedicationStatus.values.map((st) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(st.label),
+                        selected: _filterStatus == st,
+                        onSelected: (_) => setState(() => _filterStatus = st),
+                      ),
+                    )),
+              ],
+            ),
+          ),
+          Expanded(
+            child: meds.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: EmptyStateCard(
+                        icon: Icons.medication_rounded,
+                        title: 'No medicines yet',
+                        message:
+                            'Add daily pills, drops, supplements, or preventatives to get checklists and refill countdowns.',
+                        actionLabel: state.pets.isEmpty ? null : 'Add Medicine',
+                        onAction: state.pets.isEmpty
+                            ? null
+                            : () => Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const MedFormScreen()),
+                                ),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                    itemCount: meds.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final med = meds[index];
+                      final pet = state.petById(med.petId);
+                      final maxRefill = (med.refillThreshold ?? 5) * 2.5;
+                      final ratio = med.remainingDoses == null
+                          ? null
+                          : (med.remainingDoses! / (maxRefill <= 0 ? 10 : maxRefill))
+                              .clamp(0.0, 1.0);
+
+                      return Card(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MedFormScreen(existing: med),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    if (pet != null) ...[
+                                      PetAvatar(pet: pet, size: 42),
+                                      const SizedBox(width: 12),
+                                    ],
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            med.name,
+                                            style: const TextStyle(
+                                              fontSize: 15.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${pet?.name ?? 'Pet'} • ${med.dosage} • ${med.frequency}',
+                                            style: TextStyle(
+                                              color: cs.onSurfaceVariant,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    StatusBadge(
+                                      label: med.isLowRefill ? 'Low Refill' : med.status.label,
+                                      tone: med.isLowRefill
+                                          ? BadgeTone.warning
+                                          : (med.isActive
+                                              ? BadgeTone.success
+                                              : BadgeTone.neutral),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    ...med.scheduleTimes.map((t) => StatusBadge(
+                                          label: t,
+                                          icon: Icons.schedule_rounded,
+                                          tone: BadgeTone.primary,
+                                        )),
+                                    if (med.frequency == 'As needed' && med.isActive)
+                                      ActionChip(
+                                        avatar: const Icon(Icons.add_task_rounded, size: 16),
+                                        label: const Text('Log PRN Dose'),
+                                        onPressed: () async {
+                                          await state.logAsNeededDose(med);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text('Logged dose of ${med.name}'),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                  ],
+                                ),
+                                if (ratio != null) ...[
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        med.remainingLabel,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: med.isLowRefill
+                                              ? AppColors.amberWarn
+                                              : cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: LinearProgressIndicator(
+                                      value: ratio,
+                                      minHeight: 6,
+                                      backgroundColor:
+                                          cs.surfaceContainerHighest.withValues(alpha: 0.7),
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        med.isLowRefill
+                                            ? AppColors.amberWarn
+                                            : cs.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
