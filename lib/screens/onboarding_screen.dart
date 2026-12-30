@@ -291,7 +291,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             items: const [
               (Icons.groups_rounded, 'Supports dogs, cats, birds, reptiles, small pets & more'),
               (Icons.lock_outline_rounded, '100% offline & private — your data stays on your phone'),
-              (Icons.system_update_rounded, 'Built-in auto-update checks for 0.1.x → 0.2.0'),
+              (Icons.system_update_rounded, 'Built-in auto-update checks for beta releases'),
             ],
           ),
         ],
@@ -436,7 +436,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: const Text(
-                'Checks quietly on launch so you know when 0.1.1 → 0.2.0 are ready.',
+                'Checks quietly on launch so you know when new beta updates are ready.',
               ),
             ),
           ),

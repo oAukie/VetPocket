@@ -16,19 +16,19 @@ class SettingsScreen extends StatelessWidget {
 
   static const _roadmap = [
     ('0.1.0-beta.2', 'Fresh Personalization, Pets, Meds, Visits, Emergency Card, Auto-Update', true),
-    ('0.1.1', 'Local dose, vet visit & low-refill notifications with quiet hours', true),
-    ('0.1.2', 'Vaccinations, weight trend chart & 10% weight-change dosage alert', true),
-    ('0.1.3', 'Symptom & behavior diary with camera/gallery photo notes', true),
-    ('0.1.4', 'Vet Visit Prep Checklist & expense tracking breakdown', true),
-    ('0.1.5', 'Pet Sitter Handoff Card & local JSON backup/restore', true),
-    ('0.2.0', 'Major update: PDF vet health summary, heatmap, search & polish', true),
-    ('0.2.1', 'Food & water refill tracker, meal amounts, repeat & pantry stock', true),
-    ('0.2.2', 'Daily feeding & water goals + meal reminder notifications', true),
-    ('0.2.3', 'Appetite/hydration shift alerts & auto vet prep link', true),
-    ('0.2.4', 'Pantry bag cost-per-day calculator & expense auto-sync', true),
-    ('0.2.5', 'Potty, litter box & habitat/tank maintenance log', true),
-    ('0.3.0', 'Major update: Custom app icon, nutrition PDF & sitter meal card', true),
-    ('0.3.1', 'Permanent release signing for seamless in-place APK updates', true),
+    ('0.1.1-beta', 'Local dose, vet visit & low-refill notifications with quiet hours', true),
+    ('0.1.2-beta', 'Vaccinations, weight trend chart & 10% weight-change dosage alert', true),
+    ('0.1.3-beta', 'Symptom & behavior diary with camera/gallery photo notes', true),
+    ('0.1.4-beta', 'Vet Visit Prep Checklist & expense tracking breakdown', true),
+    ('0.1.5-beta', 'Pet Sitter Handoff Card & local JSON backup/restore', true),
+    ('0.2.0-beta', 'Major beta update: PDF vet health summary, heatmap, search & polish', true),
+    ('0.2.1-beta', 'Food & water refill tracker, meal amounts, repeat & pantry stock', true),
+    ('0.2.2-beta', 'Daily feeding & water goals + meal reminder notifications', true),
+    ('0.2.3-beta', 'Appetite/hydration shift alerts & auto vet prep link', true),
+    ('0.2.4-beta', 'Pantry bag cost-per-day calculator & expense auto-sync', true),
+    ('0.2.5-beta', 'Potty, litter box & habitat/tank maintenance log', true),
+    ('0.3.0-beta', 'Major beta update: Custom app icon, nutrition PDF & sitter meal card', true),
+    ('0.3.1-beta', 'Permanent release signing for seamless in-place APK updates', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -324,7 +324,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Reminders & Notifications (v0.1.1)',
+            'Reminders & Notifications (v0.1.1-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -684,7 +684,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (0.1.0 → 0.3.0)',
+            'Release Roadmap (Beta: 0.1.0-beta → 0.3.1-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

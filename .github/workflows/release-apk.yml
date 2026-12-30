@@ -11,9 +11,9 @@ on:
         required: true
         type: string
       prerelease:
-        description: 'Mark as pre-release'
+        description: 'Mark as pre-release (stay true while in beta)'
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -48,10 +48,11 @@ jobs:
             PRERELEASE="${{ github.event.inputs.prerelease }}"
           else
             TAG="${GITHUB_REF_NAME}"
-            if [[ "$TAG" == *beta* || "$TAG" == *alpha* || "$TAG" == *rc* ]]; then
-              PRERELEASE="true"
-            else
+            # Keep every release as a pre-release while VetPocket is in beta.
+            if [[ "$TAG" == *-stable ]]; then
               PRERELEASE="false"
+            else
+              PRERELEASE="true"
             fi
           fi
           BUILD_NAME="${TAG#v}"

@@ -1,28 +1,30 @@
 # Changelog
 
-## 0.3.1 (build 15) — Permanent Release Signing Fix
+> **Status:** VetPocket is currently in **Beta**. All releases remain `-beta` pre-releases until a full release is explicitly declared.
+
+## 0.3.1-beta (build 15) — Permanent Release Signing Fix
 - Fixed **"App not installed"** error during in-place APK auto-updates by switching CI releases from ephemeral random debug keys to a **permanent VetPocket release keystore** stored securely in GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
-- Note: Upgrading *from* an older debug-signed build (`v0.2.1` or `v0.3.0`) to `v0.3.1` requires a **one-time uninstall** (export a JSON backup first, uninstall old app, install `v0.3.1`, then restore your backup). **Every update after `v0.3.1` will update smoothly in-place with zero data loss!**
+- Note: Upgrading *from* an older debug-signed build (`v0.2.1-beta` or `v0.3.0-beta`) to `v0.3.1-beta` requires a **one-time uninstall** (export a JSON backup first, uninstall old app, install `v0.3.1-beta`, then restore your backup). **Every update after `v0.3.1-beta` will update smoothly in-place with zero data loss!**
 - Removed the stale **"Private GitHub Repo Setup"** banner from Settings (since `oAukie/VetPocket` is now public — the banner only appears if an auth error actually happens).
 - Cleaned raw markdown (`**`, `` ` ``, `#`) out of **Update Available** release notes in `UpdateDialog`.
 - Upgraded CI `actions/setup-java@v4` to `@v5`.
 
-## 0.3.0 (build 14) — Major Update (Includes v0.2.2–v0.2.5)
-- **v0.3.0** — Replaced default launcher icon with custom **VetPocket** teal/sage rounded paw + medical cross Android icons across all densities (`mdpi`–`xxxhdpi`).
-- **v0.3.0** — Expanded **PDF Vet Health Summary** with Nutrition & Hydration targets, recent feedings table, water refills, pantry stock, and Care/Maintenance logs.
-- **v0.3.0** — Expanded **Pet Sitter Handoff Card** with daily feeding goals, reminder times, low pantry alerts, and latest care/habitat notes.
-- **v0.3.0** — Added clear **Private GitHub Repo Setup** banner inside **Settings → App Updates** explaining why unauthenticated checks fail on private repos and linking directly to the read-only token dialog.
-- **v0.3.0** — Upgraded JSON Backup/Restore to **`formatVersion 3`** (backward-compatible with v1 & v2 backups) and SQLite schema safely to **`v6`**.
-- **v0.2.5** — Added **Potty, Litter Box & Habitat/Enclosure Maintenance Log** (`CareLog`, new `Care` tab inside Food, Water & Care).
-- **v0.2.4** — Added **Pantry Bag Cost-Per-Day Calculator**, **Days-Left Estimate** (based on daily feeding goal), and optional **"Also log cost to Expenses"** checkbox when adding/restocking food supplies.
-- **v0.2.3** — Added **Appetite & Hydration Shift Alerts** (`computeNutritionAlerts`: flags refused meals in last 48h, ≥30% drop vs 7-day average, and missed daily water refill) on **Today → Health Alerts** with one-tap Symptom Diary logging and Vet Visit Prep auto-fill.
-- **v0.2.2** — Added **Daily Feeding & Water Goals** (`FeedingGoal`) with progress bars and scheduled **meal/water reminder notifications** wired into `NotificationService` (respecting Quiet Hours).
+## 0.3.0-beta (build 14) — Major Beta Update (Includes v0.2.2-beta–v0.2.5-beta)
+- **v0.3.0-beta** — Replaced default launcher icon with custom **VetPocket** teal/sage rounded paw + medical cross Android icons across all densities (`mdpi`–`xxxhdpi`).
+- **v0.3.0-beta** — Expanded **PDF Vet Health Summary** with Nutrition & Hydration targets, recent feedings table, water refills, pantry stock, and Care/Maintenance logs.
+- **v0.3.0-beta** — Expanded **Pet Sitter Handoff Card** with daily feeding goals, reminder times, low pantry alerts, and latest care/habitat notes.
+- **v0.3.0-beta** — Added clear **Private GitHub Repo Setup** banner inside **Settings → App Updates** explaining why unauthenticated checks fail on private repos and linking directly to the read-only token dialog.
+- **v0.3.0-beta** — Upgraded JSON Backup/Restore to **`formatVersion 3`** (backward-compatible with v1 & v2 backups) and SQLite schema safely to **`v6`**.
+- **v0.2.5-beta** — Added **Potty, Litter Box & Habitat/Enclosure Maintenance Log** (`CareLog`, new `Care` tab inside Food, Water & Care).
+- **v0.2.4-beta** — Added **Pantry Bag Cost-Per-Day Calculator**, **Days-Left Estimate** (based on daily feeding goal), and optional **"Also log cost to Expenses"** checkbox when adding/restocking food supplies.
+- **v0.2.3-beta** — Added **Appetite & Hydration Shift Alerts** (`computeNutritionAlerts`: flags refused meals in last 48h, ≥30% drop vs 7-day average, and missed daily water refill) on **Today → Health Alerts** with one-tap Symptom Diary logging and Vet Visit Prep auto-fill.
+- **v0.2.2-beta** — Added **Daily Feeding & Water Goals** (`FeedingGoal`) with progress bars and scheduled **meal/water reminder notifications** wired into `NotificationService` (respecting Quiet Hours).
 
-## 0.2.1 (build 9)
+## 0.2.1-beta (build 9)
 - Added **Food & Water Tracker** (`FoodWaterScreen`, Today card, Pet Detail tab) with exact amounts/units, Repeat Last Meal, water refills, and pantry stock auto-deduction.
 
-## 0.2.0 (build 8) — Major Update
+## 0.2.0-beta (build 8) — Major Beta Update
 - Added PDF Vet Health Summary, 28-day Dose Adherence Heatmap, global search bars, Health Alerts hub, and SQLite v4 migration.
 
-## 0.1.0-beta → 0.1.5
+## 0.1.0-beta → 0.1.5-beta
 - Built fresh personalized onboarding, multi-pet profiles, meds & safety warnings, Today checklist, vet visits, Emergency Card, auto-updater, local notifications & quiet hours, vaccinations, weight trend chart, 10% dosage alerts, symptom diary with photos, Visit Prep Checklist, expenses, Pet Sitter Handoff, and local JSON backup/restore.
