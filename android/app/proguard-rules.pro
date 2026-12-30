@@ -26,3 +26,4 @@
 -dontwarn java.lang.instrument.**
 -dontwarn org.conscrypt.**
 -dontwarn com.google.errorprone.annotations.**
+-dontwarn com.google.android.play.core.**
