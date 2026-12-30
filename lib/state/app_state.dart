@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../data/app_database.dart';
 import '../data/sample_data.dart';
 import '../models/care_log.dart';
+import '../models/care_task.dart';
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
 import '../models/feeding_goal.dart';
@@ -13,8 +14,10 @@ import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/pet_document.dart';
+import '../models/routine_bundle.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
+import '../models/vet_contact.dart';
 import '../models/vet_visit.dart';
 import '../models/visit_prep_item.dart';
 import '../models/water_log.dart';
@@ -22,9 +25,11 @@ import '../models/weight_log.dart';
 import '../services/app_lock_service.dart';
 import '../services/backup_service.dart';
 import '../services/home_widget_service.dart';
+import '../services/media_cleanup_service.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/pet_avatar.dart';
 
 class TodayDoseItem {
   final Pet pet;
@@ -39,7 +44,9 @@ class TodayDoseItem {
     this.log,
   });
 
-  bool get isGiven => log != null;
+  bool get isGiven => log != null && !log!.skipped;
+  bool get isSkipped => log != null && log!.skipped;
+  bool get isHandled => log != null;
 }
 
 class DosageAlert {
@@ -75,7 +82,40 @@ class NutritionAlert {
   });
 }
 
+class WeeklyDigest {
+  final int dosesGiven;
+  final int dosesSkipped;
+  final int mealsLogged;
+  final int waterRefills;
+  final int careEntries;
+  final int upcomingVisitsCount;
+  final int dueTasksCount;
+
+  const WeeklyDigest({
+    required this.dosesGiven,
+    required this.dosesSkipped,
+    required this.mealsLogged,
+    required this.waterRefills,
+    required this.careEntries,
+    required this.upcomingVisitsCount,
+    required this.dueTasksCount,
+  });
+}
+
 class AppState extends ChangeNotifier {
+  static const List<String> defaultTodayCardOrder = [
+    'hero',
+    'pet_switcher',
+    'quick_actions',
+    'routines',
+    'food_water',
+    'meds',
+    'tasks',
+    'digest',
+    'alerts',
+    'heatmap',
+  ];
+
   static const String _kOnboardingKey = 'onboarding_complete_v1';
   static const String _kThemeModeKey = 'theme_mode_v1';
   static const String _kOwnerNameKey = 'owner_name_v1';
@@ -94,6 +134,10 @@ class AppState extends ChangeNotifier {
   static const String _kAppLockEnabledKey = 'app_lock_enabled_v1';
   static const String _kAppLockSaltKey = 'app_lock_salt_v1';
   static const String _kAppLockHashKey = 'app_lock_hash_v1';
+  static const String _kBiometricEnabledKey = 'biometric_enabled_v1';
+  static const String _kAutoLockSecondsKey = 'auto_lock_seconds_v1';
+  static const String _kTodayCardOrderKey = 'today_card_order_v1';
+  static const String _kHiddenTodayCardsKey = 'hidden_today_cards_v1';
   static const _uuid = Uuid();
 
   final AppDatabase _db = AppDatabase.instance;
@@ -105,13 +149,14 @@ class AppState extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.system;
   String _ownerName = '';
   bool _usePounds = true;
+  String? _activePetFilterId;
 
   // v0.1.1 reminders
   bool _remindersEnabled = true;
   int _quietStartHour = 22;
   int _quietEndHour = 7;
 
-  // v0.3.6-beta budget, v0.4.0-beta auto-backup reminders & PIN app lock
+  // v0.3.6-beta budget, v0.4.0-beta backup/lock, v0.4.1-beta biometric/auto-lock
   double _monthlyBudget = 0.0;
   int _backupReminderDays = 30;
   DateTime? _lastBackupAt;
@@ -119,6 +164,20 @@ class AppState extends ChangeNotifier {
   String _appLockSalt = '';
   String _appLockHash = '';
   bool _isLocked = false;
+  bool _biometricEnabled = false;
+  int _autoLockSeconds = -1; // -1 manual, 0 immediate, 60 = 1m, 300 = 5m
+  DateTime? _pausedAt;
+
+  // v0.5.0-beta customizable Today dashboard
+  List<String> _todayCardOrder = List<String>.from(defaultTodayCardOrder);
+  Set<String> _hiddenTodayCards = {};
+
+  // Optimization fingerprints
+  String _lastWidgetFingerprint = '';
+  String _lastNotifFingerprint = '';
+  List<TodayDoseItem>? _cachedTodaySchedule;
+  String? _cachedTodayKey;
+  List<ExpenseEntry>? _cachedCombinedExpenses;
 
   // Auto-update
   bool _autoCheckUpdates = true;
@@ -145,6 +204,9 @@ class AppState extends ChangeNotifier {
   List<FeedingGoal> _feedingGoals = [];
   List<CareLog> _careLogs = [];
   List<PetDocument> _documents = [];
+  List<VetContact> _vetContacts = [];
+  List<CareTask> _careTasks = [];
+  List<RoutineBundle> _routineBundles = [];
 
   // Getters
   bool get isInitialized => _isInitialized;
@@ -153,6 +215,7 @@ class AppState extends ChangeNotifier {
   String get ownerName => _ownerName;
   bool get usePounds => _usePounds;
   String get weightUnitLabel => _usePounds ? 'lb' : 'kg';
+  String? get activePetFilterId => _activePetFilterId;
 
   bool get remindersEnabled => _remindersEnabled;
   int get quietStartHour => _quietStartHour;
@@ -163,6 +226,11 @@ class AppState extends ChangeNotifier {
   DateTime? get lastBackupAt => _lastBackupAt;
   bool get appLockEnabled => _appLockEnabled;
   bool get isLocked => _isLocked;
+  bool get biometricEnabled => _biometricEnabled;
+  int get autoLockSeconds => _autoLockSeconds;
+
+  List<String> get todayCardOrder => List.unmodifiable(_todayCardOrder);
+  Set<String> get hiddenTodayCards => Set.unmodifiable(_hiddenTodayCards);
 
   bool get isBackupOverdue {
     if (_backupReminderDays <= 0 || _pets.isEmpty) return false;
@@ -197,8 +265,23 @@ class AppState extends ChangeNotifier {
   List<FeedingGoal> get feedingGoals => List.unmodifiable(_feedingGoals);
   List<CareLog> get careLogs => List.unmodifiable(_careLogs);
   List<PetDocument> get documents => List.unmodifiable(_documents);
+  List<VetContact> get vetContacts => List.unmodifiable(_vetContacts);
+  List<CareTask> get careTasks => List.unmodifiable(_careTasks);
+  List<RoutineBundle> get routineBundles => List.unmodifiable(_routineBundles);
 
   String get todayKey => DoseLog.formatDateKey(DateTime.now());
+
+  void _invalidateCaches() {
+    _cachedTodaySchedule = null;
+    _cachedTodayKey = null;
+    _cachedCombinedExpenses = null;
+  }
+
+  void setActivePetFilter(String? petId) {
+    if (_activePetFilterId == petId) return;
+    _activePetFilterId = petId;
+    notifyListeners();
+  }
 
   // Weight conversion helpers
   String formatWeight(double? weightKg) {
@@ -246,7 +329,23 @@ class AppState extends ChangeNotifier {
     _appLockEnabled = prefs.getBool(_kAppLockEnabledKey) ?? false;
     _appLockSalt = prefs.getString(_kAppLockSaltKey) ?? '';
     _appLockHash = prefs.getString(_kAppLockHashKey) ?? '';
+    _biometricEnabled = prefs.getBool(_kBiometricEnabledKey) ?? false;
+    _autoLockSeconds = prefs.getInt(_kAutoLockSecondsKey) ?? -1;
     _isLocked = _appLockEnabled && _appLockSalt.isNotEmpty && _appLockHash.isNotEmpty;
+    final savedOrder = prefs.getStringList(_kTodayCardOrderKey);
+    if (savedOrder != null && savedOrder.isNotEmpty) {
+      final merged = savedOrder
+          .where((id) => defaultTodayCardOrder.contains(id))
+          .toList();
+      for (final id in defaultTodayCardOrder) {
+        if (!merged.contains(id)) merged.add(id);
+      }
+      _todayCardOrder = merged;
+    }
+    final savedHidden = prefs.getStringList(_kHiddenTodayCardsKey);
+    if (savedHidden != null) {
+      _hiddenTodayCards = savedHidden.toSet();
+    }
     _autoCheckUpdates = prefs.getBool(_kAutoCheckUpdatesKey) ?? true;
     _includePreReleases = prefs.getBool(_kIncludePreReleasesKey) ?? true;
     _githubUpdateToken = prefs.getString(_kGithubTokenKey) ?? '';
@@ -282,7 +381,7 @@ class AppState extends ChangeNotifier {
       for (final item in todaySchedule) {
         if (item.medication.id == medId &&
             item.scheduledSlot == slot &&
-            !item.isGiven) {
+            !item.isHandled) {
           await toggleDoseGiven(item, note: 'Marked from notification');
           break;
         }
@@ -311,7 +410,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncNotificationsSafe() async {
+  Future<void> _syncNotificationsSafe({bool force = false}) async {
+    final fp = [
+      _remindersEnabled,
+      _quietStartHour,
+      _quietEndHour,
+      _pets.map((p) => '${p.id}:${p.notificationsMuted}:${p.name}').join(','),
+      _medications
+          .map((m) =>
+              '${m.id}:${m.status.name}:${m.scheduleTimes.join('/')}:${m.remainingDoses}:${m.weekdays.join('/')}:${m.intervalDays}')
+          .join(','),
+      _vetVisits.map((v) => '${v.id}:${v.status.name}:${v.dateTime.millisecondsSinceEpoch}').join(','),
+      _feedingGoals.map((g) => '${g.petId}:${g.mealReminderTimes.join('/')}').join(','),
+    ].join('|');
+    if (!force && fp == _lastNotifFingerprint) return;
+    _lastNotifFingerprint = fp;
     try {
       await _notifications.syncReminders(
         enabled: _remindersEnabled,
@@ -325,25 +438,32 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _syncWidgetSafe() async {
+  Future<void> _syncWidgetSafe({bool force = false}) async {
     try {
       final schedule = todaySchedule;
-      final given = schedule.where((i) => i.isGiven).length;
-      final pending = schedule.where((i) => !i.isGiven).toList();
+      final handled = schedule.where((i) => i.isHandled).length;
+      final pending = schedule.where((i) => !i.isHandled).toList();
       final nextItem = pending.isNotEmpty
           ? 'Next: ${pending.first.scheduledSlot} ${pending.first.pet.name} — ${pending.first.medication.name}'
           : (upcomingVisits.isNotEmpty
               ? 'Visit: ${upcomingVisits.first.reason.isEmpty ? "Vet Visit" : upcomingVisits.first.reason}'
               : 'All caught up!');
+      final title =
+          _ownerName.isNotEmpty ? "$_ownerName's VetPocket" : 'VetPocket Today';
+      final dosesSummary = '$handled/${schedule.length} doses';
+      final mealsSummary =
+          '${todayFeedings.length} meals • ${todayWaterRefills.length} water';
+      final fp = '$title|$dosesSummary|$mealsSummary|$nextItem';
+      if (!force && fp == _lastWidgetFingerprint) return;
+      _lastWidgetFingerprint = fp;
       final now = DateTime.now();
       final hh = now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
       final mm = now.minute.toString().padLeft(2, '0');
       final ampm = now.hour >= 12 ? 'PM' : 'AM';
       await HomeWidgetService.updateSummary(
-        title: _ownerName.isNotEmpty ? "$_ownerName's VetPocket" : 'VetPocket Today',
-        dosesSummary: '$given/${schedule.length} doses',
-        mealsSummary:
-            '${todayFeedings.length} meals • ${todayWaterRefills.length} water',
+        title: title,
+        dosesSummary: dosesSummary,
+        mealsSummary: mealsSummary,
         nextItem: nextItem,
         updatedAt: 'Updated $hh:$mm $ampm',
       );
@@ -351,21 +471,49 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> reloadAll() async {
-    _pets = await _db.getPets();
-    _medications = await _db.getMedications();
-    _doseLogs = await _db.getDoseLogs(limit: 1000);
-    _vetVisits = await _db.getVetVisits();
-    _vaccinations = await _db.getVaccinations();
-    _weightLogs = await _db.getWeightLogs();
-    _symptomLogs = await _db.getSymptomLogs();
-    _visitPrepItems = await _db.getVisitPrepItems();
-    _expenses = await _db.getExpenses();
-    _feedingLogs = await _db.getFeedingLogs();
-    _waterLogs = await _db.getWaterLogs();
-    _foodSupplies = await _db.getFoodSupplies();
-    _feedingGoals = await _db.getFeedingGoals();
-    _careLogs = await _db.getCareLogs();
-    _documents = await _db.getPetDocuments();
+    final results = await Future.wait<dynamic>([
+      _db.getPets(),
+      _db.getMedications(),
+      _db.getDoseLogs(limit: 1000),
+      _db.getVetVisits(),
+      _db.getVaccinations(),
+      _db.getWeightLogs(),
+      _db.getSymptomLogs(),
+      _db.getVisitPrepItems(),
+      _db.getExpenses(),
+      _db.getFeedingLogs(),
+      _db.getWaterLogs(),
+      _db.getFoodSupplies(),
+      _db.getFeedingGoals(),
+      _db.getCareLogs(),
+      _db.getPetDocuments(),
+      _db.getVetContacts(),
+      _db.getCareTasks(),
+      _db.getRoutineBundles(),
+    ]);
+    _pets = results[0] as List<Pet>;
+    _medications = results[1] as List<Medication>;
+    _doseLogs = results[2] as List<DoseLog>;
+    _vetVisits = results[3] as List<VetVisit>;
+    _vaccinations = results[4] as List<Vaccination>;
+    _weightLogs = results[5] as List<WeightLog>;
+    _symptomLogs = results[6] as List<SymptomLog>;
+    _visitPrepItems = results[7] as List<VisitPrepItem>;
+    _expenses = results[8] as List<ExpenseEntry>;
+    _feedingLogs = results[9] as List<FeedingLog>;
+    _waterLogs = results[10] as List<WaterLog>;
+    _foodSupplies = results[11] as List<FoodSupply>;
+    _feedingGoals = results[12] as List<FeedingGoal>;
+    _careLogs = results[13] as List<CareLog>;
+    _documents = results[14] as List<PetDocument>;
+    _vetContacts = results[15] as List<VetContact>;
+    _careTasks = results[16] as List<CareTask>;
+    _routineBundles = results[17] as List<RoutineBundle>;
+    if (_activePetFilterId != null &&
+        !_pets.any((p) => p.id == _activePetFilterId)) {
+      _activePetFilterId = null;
+    }
+    _invalidateCaches();
     notifyListeners();
     await _syncWidgetSafe();
   }
@@ -663,8 +811,10 @@ class AppState extends ChangeNotifier {
     return result;
   }
 
-  /// Combined expense list merging explicit expense entries and vet visit costs.
+  /// Combined expense list merging explicit expense entries and vet visit costs (memoized).
   List<ExpenseEntry> get combinedExpenses {
+    final cached = _cachedCombinedExpenses;
+    if (cached != null) return cached;
     final items = <ExpenseEntry>[..._expenses];
     for (final v in _vetVisits) {
       if (v.cost != null && v.cost! > 0) {
@@ -680,7 +830,8 @@ class AppState extends ChangeNotifier {
       }
     }
     items.sort((a, b) => b.date.compareTo(a.date));
-    return items;
+    _cachedCombinedExpenses = List.unmodifiable(items);
+    return _cachedCombinedExpenses!;
   }
 
   double get totalSpending =>
@@ -688,6 +839,9 @@ class AppState extends ChangeNotifier {
 
   List<TodayDoseItem> get todaySchedule {
     final key = todayKey;
+    if (_cachedTodaySchedule != null && _cachedTodayKey == key) {
+      return _cachedTodaySchedule!;
+    }
     final items = <TodayDoseItem>[];
     for (final med in _medications) {
       if (!med.isDueToday) continue;
@@ -717,10 +871,12 @@ class AppState extends ChangeNotifier {
       if (cmp != 0) return cmp;
       return a.pet.name.compareTo(b.pet.name);
     });
-    return items;
+    _cachedTodayKey = key;
+    _cachedTodaySchedule = List.unmodifiable(items);
+    return _cachedTodaySchedule!;
   }
 
-  int get todayGivenCount => todaySchedule.where((i) => i.isGiven).length;
+  int get todayGivenCount => todaySchedule.where((i) => i.isHandled).length;
   int get todayTotalCount => todaySchedule.length;
 
   double get todayAdherence {
@@ -749,17 +905,38 @@ class AppState extends ChangeNotifier {
     return matches;
   }
 
-  // ---- CRUD: Pets ----
+  // ---- CRUD: Pets (with orphaned photo cleanup) ----
   Future<Pet> savePet(Pet pet) async {
+    final old = pet.id.isNotEmpty ? petById(pet.id) : null;
     final toSave = pet.id.isEmpty ? pet.copyWith(id: _uuid.v4()) : pet;
     await _db.upsertPet(toSave);
-    await reloadAll();
+    if (old != null && old.photoPath.isNotEmpty && old.photoPath != toSave.photoPath) {
+      PetAvatar.invalidatePath(old.photoPath);
+      await MediaCleanupService.deleteFileIfExists(old.photoPath);
+    }
+    if (toSave.photoPath.isNotEmpty) {
+      PetAvatar.invalidatePath(toSave.photoPath);
+    }
+    _pets = await _db.getPets();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
     return toSave;
   }
 
   Future<void> deletePet(String id) async {
+    final pet = petById(id);
+    final filesToDelete = <String>[
+      if (pet != null && pet.photoPath.isNotEmpty) pet.photoPath,
+      ...symptomLogsForPet(id).map((s) => s.photoPath),
+      ...documentsForPet(id).map((d) => d.filePath),
+    ];
     await _db.deletePet(id);
+    if (pet != null && pet.photoPath.isNotEmpty) {
+      PetAvatar.invalidatePath(pet.photoPath);
+    }
+    await MediaCleanupService.deleteFilesIfExist(filesToDelete);
     await reloadAll();
     await _syncNotificationsSafe();
   }
@@ -768,8 +945,11 @@ class AppState extends ChangeNotifier {
   Future<Medication> saveMedication(Medication med) async {
     final toSave = med.id.isEmpty ? med.copyWith(id: _uuid.v4()) : med;
     await _db.upsertMedication(toSave);
-    await reloadAll();
+    _medications = await _db.getMedications();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
     return toSave;
   }
 
@@ -779,11 +959,12 @@ class AppState extends ChangeNotifier {
     await _syncNotificationsSafe();
   }
 
-  // ---- Dose Actions ----
+  // ---- Dose Actions (with Skip Today & Travel Time-Zone Shift) ----
   Future<void> toggleDoseGiven(TodayDoseItem item, {String note = ''}) async {
-    if (item.isGiven) {
+    if (item.isHandled) {
+      final wasGiven = item.isGiven;
       await _db.deleteDoseLog(item.log!.id);
-      if (item.medication.remainingDoses != null) {
+      if (wasGiven && item.medication.remainingDoses != null) {
         await _db.upsertMedication(
           item.medication.copyWith(
             remainingDoses: item.medication.remainingDoses! + 1,
@@ -809,8 +990,89 @@ class AppState extends ChangeNotifier {
         );
       }
     }
-    await reloadAll();
+    final res = await Future.wait<dynamic>([
+      _db.getDoseLogs(limit: 1000),
+      _db.getMedications(),
+    ]);
+    _doseLogs = res[0] as List<DoseLog>;
+    _medications = res[1] as List<Medication>;
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
+  }
+
+  Future<void> skipDoseToday(TodayDoseItem item, {String reason = ''}) async {
+    if (item.isGiven && item.medication.remainingDoses != null) {
+      await _db.upsertMedication(
+        item.medication.copyWith(
+          remainingDoses: item.medication.remainingDoses! + 1,
+        ),
+      );
+    }
+    await _db.insertDoseLog(DoseLog(
+      id: item.log?.id ?? _uuid.v4(),
+      medicationId: item.medication.id,
+      petId: item.pet.id,
+      dateKey: todayKey,
+      scheduledSlot: item.scheduledSlot,
+      givenAt: DateTime.now(),
+      skipped: true,
+      skipReason: reason.trim(),
+    ));
+    final res = await Future.wait<dynamic>([
+      _db.getDoseLogs(limit: 1000),
+      _db.getMedications(),
+    ]);
+    _doseLogs = res[0] as List<DoseLog>;
+    _medications = res[1] as List<Medication>;
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
+  }
+
+  Future<void> updateDoseLog(DoseLog log) async {
+    await _db.insertDoseLog(log);
+    _doseLogs = await _db.getDoseLogs(limit: 1000);
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
+  }
+
+  Future<void> deleteDoseLogById(String id) async {
+    await _db.deleteDoseLog(id);
+    _doseLogs = await _db.getDoseLogs(limit: 1000);
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
+  }
+
+  /// Shifts all active scheduled medication times by [deltaHours] (Travel Time-Zone Shift).
+  Future<int> shiftAllMedicationTimes(int deltaHours) async {
+    if (deltaHours == 0) return 0;
+    int shifted = 0;
+    for (final med in _medications) {
+      if (!med.isActive || med.frequency == 'As needed') continue;
+      final newTimes = med.scheduleTimes.map((slot) {
+        final parts = slot.split(':');
+        if (parts.length != 2) return slot;
+        final h = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (h == null || m == null) return slot;
+        final nextH = ((h + deltaHours) % 24 + 24) % 24;
+        return '${nextH.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+      }).toList();
+      await _db.upsertMedication(med.copyWith(scheduleTimes: newTimes));
+      shifted++;
+    }
+    if (shifted > 0) {
+      _medications = await _db.getMedications();
+      _invalidateCaches();
+      notifyListeners();
+      await _syncNotificationsSafe(force: true);
+      await _syncWidgetSafe(force: true);
+    }
+    return shifted;
   }
 
   Future<void> logAsNeededDose(Medication med, {String note = ''}) async {
@@ -1335,9 +1597,231 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // ---- Backup & Restore (v0.4.0-beta formatVersion 4) ----
+  void unlockAfterBiometric() {
+    if (_isLocked) {
+      _isLocked = false;
+      notifyListeners();
+    }
+  }
+
+  // ---- Biometric Unlock & Auto-Lock Timer (v0.4.1-beta) ----
+  Future<void> setBiometricEnabled(bool enabled) async {
+    _biometricEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kBiometricEnabledKey, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setAutoLockSeconds(int seconds) async {
+    _autoLockSeconds = seconds;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kAutoLockSecondsKey, seconds);
+    notifyListeners();
+  }
+
+  void markAppPaused() {
+    if (_appLockEnabled && _autoLockSeconds >= 0) {
+      _pausedAt = DateTime.now();
+    }
+  }
+
+  void checkAutoLockOnResume() {
+    if (!_appLockEnabled || _isLocked || _autoLockSeconds < 0) return;
+    final paused = _pausedAt;
+    _pausedAt = null;
+    if (paused == null) return;
+    final elapsed = DateTime.now().difference(paused).inSeconds;
+    if (elapsed >= _autoLockSeconds) {
+      _isLocked = true;
+      notifyListeners();
+    }
+  }
+
+  // ---- Customizable Today Dashboard (v0.5.0-beta) ----
+  Future<void> setTodayLayout({
+    required List<String> order,
+    required Set<String> hidden,
+  }) async {
+    _todayCardOrder = List<String>.from(order);
+    _hiddenTodayCards = Set<String>.from(hidden);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kTodayCardOrderKey, _todayCardOrder);
+    await prefs.setStringList(_kHiddenTodayCardsKey, _hiddenTodayCards.toList());
+    notifyListeners();
+  }
+
+  Future<void> resetTodayLayout() => setTodayLayout(
+        order: defaultTodayCardOrder,
+        hidden: const {},
+      );
+
+  // ---- Vet Contacts Directory (v0.4.4-beta) ----
+  Future<VetContact> saveVetContact(VetContact contact) async {
+    final toSave = contact.id.isEmpty ? contact.copyWith(id: _uuid.v4()) : contact;
+    await _db.upsertVetContact(toSave);
+    _vetContacts = await _db.getVetContacts();
+    notifyListeners();
+    return toSave;
+  }
+
+  Future<void> deleteVetContact(String id) async {
+    await _db.deleteVetContact(id);
+    _vetContacts = await _db.getVetContacts();
+    notifyListeners();
+  }
+
+  // ---- Recurring Care Tasks & Milestones (v0.4.5-beta) ----
+  List<CareTask> careTasksForPet(String petId) =>
+      _careTasks.where((t) => t.petId == petId).toList();
+
+  List<CareTask> get dueOrOverdueCareTasks =>
+      _careTasks.where((t) => t.isOverdue || t.isDueSoon).toList();
+
+  Future<CareTask> saveCareTask(CareTask task) async {
+    final toSave = task.id.isEmpty ? task.copyWith(id: _uuid.v4()) : task;
+    await _db.upsertCareTask(toSave);
+    _careTasks = await _db.getCareTasks();
+    notifyListeners();
+    return toSave;
+  }
+
+  Future<void> markCareTaskDone(CareTask task) async {
+    final now = DateTime.now();
+    final updated = task.isMilestone
+        ? task.copyWith(lastDoneAt: now)
+        : task.copyWith(
+            lastDoneAt: now,
+            nextDueAt: now.add(Duration(days: task.intervalDays)),
+          );
+    await saveCareTask(updated);
+  }
+
+  Future<void> deleteCareTask(String id) async {
+    await _db.deleteCareTask(id);
+    _careTasks = await _db.getCareTasks();
+    notifyListeners();
+  }
+
+  // ---- One-Tap Routine Bundles (v0.4.3-beta) ----
+  List<RoutineBundle> routineBundlesForPet(String petId) =>
+      _routineBundles.where((r) => r.petId == petId).toList();
+
+  Future<RoutineBundle> saveRoutineBundle(RoutineBundle bundle) async {
+    final toSave = bundle.id.isEmpty ? bundle.copyWith(id: _uuid.v4()) : bundle;
+    await _db.upsertRoutineBundle(toSave);
+    _routineBundles = await _db.getRoutineBundles();
+    notifyListeners();
+    return toSave;
+  }
+
+  Future<void> deleteRoutineBundle(String id) async {
+    await _db.deleteRoutineBundle(id);
+    _routineBundles = await _db.getRoutineBundles();
+    notifyListeners();
+  }
+
+  /// Executes a RoutineBundle in one tap: marks bundled due doses given, logs
+  /// meal, water refill, and optional care entry, returning a count of actions logged.
+  Future<int> runRoutineBundle(RoutineBundle bundle) async {
+    int logged = 0;
+    final now = DateTime.now();
+    final schedule = todaySchedule;
+    for (final medId in bundle.medicationIds) {
+      for (final item in schedule) {
+        if (item.medication.id == medId &&
+            item.pet.id == bundle.petId &&
+            !item.isHandled) {
+          await _db.insertDoseLog(DoseLog(
+            id: _uuid.v4(),
+            medicationId: item.medication.id,
+            petId: item.pet.id,
+            dateKey: todayKey,
+            scheduledSlot: item.scheduledSlot,
+            givenAt: now,
+            note: 'Routine: ${bundle.name}',
+          ));
+          if (item.medication.remainingDoses != null &&
+              item.medication.remainingDoses! > 0) {
+            await _db.upsertMedication(
+              item.medication.copyWith(
+                remainingDoses: (item.medication.remainingDoses! - 1).clamp(0.0, 99999.0),
+              ),
+            );
+          }
+          logged++;
+          break;
+        }
+      }
+    }
+    if (bundle.includeMeal) {
+      final mealType = bundle.timeOfDay == 'morning'
+          ? MealType.breakfast
+          : (bundle.timeOfDay == 'evening' ? MealType.dinner : MealType.other);
+      await _db.upsertFeedingLog(FeedingLog(
+        id: _uuid.v4(),
+        petId: bundle.petId,
+        mealType: mealType,
+        foodName: bundle.defaultFoodName.isNotEmpty
+            ? bundle.defaultFoodName
+            : '${bundle.name} Meal',
+        amount: bundle.defaultFoodAmount,
+        unit: bundle.defaultFoodUnit,
+        fedAt: now,
+        notes: 'Routine: ${bundle.name}',
+      ));
+      logged++;
+    }
+    if (bundle.includeWater) {
+      await _db.upsertWaterLog(WaterLog(
+        id: _uuid.v4(),
+        petId: bundle.petId,
+        action: 'Refilled',
+        loggedAt: now,
+        notes: 'Routine: ${bundle.name}',
+      ));
+      logged++;
+    }
+    if (bundle.includeCare && bundle.careSummary.trim().isNotEmpty) {
+      await _db.upsertCareLog(CareLog(
+        id: _uuid.v4(),
+        petId: bundle.petId,
+        category: CareCategory.other,
+        summary: bundle.careSummary.trim(),
+        loggedAt: now,
+        notes: 'Routine: ${bundle.name}',
+      ));
+      logged++;
+    }
+    if (logged > 0) {
+      await reloadAll();
+      await _syncNotificationsSafe();
+    }
+    return logged;
+  }
+
+  // ---- Weekly Care Digest (v0.5.0-beta) ----
+  WeeklyDigest buildWeeklyDigest({String? petId}) {
+    final cutoff = DateTime.now().subtract(const Duration(days: 7));
+    bool match(String id) => petId == null || id == petId;
+    final recentDoses =
+        _doseLogs.where((d) => match(d.petId) && d.givenAt.isAfter(cutoff));
+    return WeeklyDigest(
+      dosesGiven: recentDoses.where((d) => !d.skipped).length,
+      dosesSkipped: recentDoses.where((d) => d.skipped).length,
+      mealsLogged:
+          _feedingLogs.where((f) => match(f.petId) && f.fedAt.isAfter(cutoff)).length,
+      waterRefills:
+          _waterLogs.where((w) => match(w.petId) && w.loggedAt.isAfter(cutoff)).length,
+      careEntries:
+          _careLogs.where((c) => match(c.petId) && c.loggedAt.isAfter(cutoff)).length,
+      upcomingVisitsCount: upcomingVisits.where((v) => match(v.petId)).length,
+      dueTasksCount: dueOrOverdueCareTasks.where((t) => match(t.petId)).length,
+    );
+  }
+
+  // ---- Backup & Restore (v0.5.0-beta formatVersion 5) ----
   BackupBundle buildBackupBundle() => BackupBundle(
-        formatVersion: 4,
+        formatVersion: 5,
         appVersion: AppConstants.appVersion,
         exportedAt: DateTime.now(),
         ownerName: _ownerName,
@@ -1357,6 +1841,9 @@ class AppState extends ChangeNotifier {
         feedingGoals: _feedingGoals,
         careLogs: _careLogs,
         documents: _documents,
+        vetContacts: _vetContacts,
+        careTasks: _careTasks,
+        routineBundles: _routineBundles,
       );
 
   Future<void> restoreFromBackup(
@@ -1365,6 +1852,7 @@ class AppState extends ChangeNotifier {
   }) async {
     if (replaceExisting) {
       await _db.clearAllData();
+      PetAvatar.clearCache();
     }
     for (final p in bundle.pets) {
       await _db.upsertPet(p);
@@ -1411,10 +1899,19 @@ class AppState extends ChangeNotifier {
     for (final d in bundle.documents) {
       await _db.upsertPetDocument(d);
     }
+    for (final ct in bundle.vetContacts) {
+      await _db.upsertVetContact(ct);
+    }
+    for (final t in bundle.careTasks) {
+      await _db.upsertCareTask(t);
+    }
+    for (final rb in bundle.routineBundles) {
+      await _db.upsertRoutineBundle(rb);
+    }
     if (bundle.ownerName.isNotEmpty) {
       await setOwnerProfile(name: bundle.ownerName, usePounds: bundle.usePounds);
     }
     await reloadAll();
-    await _syncNotificationsSafe();
+    await _syncNotificationsSafe(force: true);
   }
 }

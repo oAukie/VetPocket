@@ -10,13 +10,18 @@ import '../widgets/emergency_card_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/today_customize_sheet.dart';
 import 'activity_timeline_screen.dart';
+import 'care_tasks_screen.dart';
 import 'document_vault_screen.dart';
 import 'expenses_screen.dart';
 import 'food_water_screen.dart';
+import 'global_search_screen.dart';
 import 'med_form_screen.dart';
 import 'pet_detail_screen.dart';
 import 'pet_form_screen.dart';
+import 'routines_screen.dart';
+import 'sitter_mode_screen.dart';
 import 'visit_form_screen.dart';
 
 class TodayScreen extends StatelessWidget {
@@ -32,207 +37,310 @@ class TodayScreen extends StatelessWidget {
     return ownerName.trim().isNotEmpty ? '$base, ${ownerName.trim()}' : base;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    final cs = Theme.of(context).colorScheme;
-    final todayItems = state.todaySchedule;
-    final lowRefills = state.lowRefillMedications;
-    final upcoming = state.upcomingVisits;
-    final dosageAlerts = state.allDosageAlerts;
-    final dueVaccines = state.overdueVaccinations;
-    final nutritionAlerts = state.allNutritionAlerts;
-    final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
+  Future<void> _showSkipDialog(BuildContext context, TodayDoseItem item) async {
+    final state = context.read<AppState>();
+    final reasonCtrl = TextEditingController();
+    const presets = ['Vet said pause', 'Ate elsewhere', 'Already gave earlier', 'Refused / spat out'];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Skip ${item.medication.name}?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              _greeting(state.ownerName),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: presets
+                  .map((p) => ActionChip(
+                        label: Text(p, style: const TextStyle(fontSize: 12)),
+                        onPressed: () => reasonCtrl.text = p,
+                      ))
+                  .toList(),
             ),
-            Text(
-              dateLabel,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Reason (optional)',
+                hintText: 'e.g., Vet advised skipping tonight',
+              ),
             ),
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 14),
-            child: Center(
-              child: StatusBadge(
-                label: 'v${AppConstants.appVersion}',
-                tone: BadgeTone.primary,
-              ),
-            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await state.skipDoseToday(item, reason: reasonCtrl.text);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text('Skipped ${item.medication.name} for today'),
+                      action: SnackBarAction(
+                        label: 'Undo',
+                        onPressed: () => state.toggleDoseGiven(item),
+                      ),
+                    ),
+                  );
+              }
+            },
+            child: const Text('Skip Today'),
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: state.reloadAll,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-          children: [
-            _AdherenceHeroCard(
-              given: state.todayGivenCount,
-              total: state.todayTotalCount,
+    );
+    reasonCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final cs = Theme.of(context).colorScheme;
+    final activePetId = state.activePetFilterId;
+    bool matchesPet(String petId) => activePetId == null || petId == activePetId;
+
+    final todayItems = state.todaySchedule.where((i) => matchesPet(i.pet.id)).toList();
+    final lowRefills = state.lowRefillMedications.where((m) => matchesPet(m.petId)).toList();
+    final upcoming = state.upcomingVisits.where((v) => matchesPet(v.petId)).toList();
+    final dosageAlerts = state.allDosageAlerts.where((a) => matchesPet(a.medication.petId)).toList();
+    final dueVaccines = state.overdueVaccinations.where((v) => matchesPet(v.petId)).toList();
+    final nutritionAlerts = state.allNutritionAlerts.where((n) => matchesPet(n.petId)).toList();
+    final routines = state.routineBundles.where((r) => matchesPet(r.petId)).toList();
+    final dueTasks = state.dueOrOverdueCareTasks.where((t) => matchesPet(t.petId)).toList();
+    final digest = state.buildWeeklyDigest(petId: activePetId);
+    final handledCount = todayItems.where((i) => i.isHandled).length;
+    final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
+    final hidden = state.hiddenTodayCards;
+
+    Widget buildSection(String key) {
+      if (hidden.contains(key)) return const SizedBox.shrink();
+      switch (key) {
+        case 'hero':
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _AdherenceHeroCard(
+              given: handledCount,
+              total: todayItems.length,
               petCount: state.pets.length,
               upcomingCount: upcoming.length,
-              alertCount: lowRefills.length + dueVaccines.length + dosageAlerts.length,
+              alertCount: lowRefills.length + dueVaccines.length + dosageAlerts.length + dueTasks.length,
             ),
-            const SizedBox(height: 14),
-            Row(
+          );
+        case 'pet_switcher':
+          if (state.pets.length <= 1) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  FilterChip(
+                    label: const Text('All Pets'),
+                    selected: activePetId == null,
+                    onSelected: (_) => state.setActivePetFilter(null),
+                  ),
+                  const SizedBox(width: 8),
+                  ...state.pets.map((p) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          avatar: PetAvatar(pet: p, size: 22),
+                          label: Text(p.name),
+                          selected: activePetId == p.id,
+                          selectedColor: p.color.withValues(alpha: 0.22),
+                          onSelected: (_) => state.setActivePetFilter(
+                            activePetId == p.id ? null : p.id,
+                          ),
+                        ),
+                      )),
+                ],
+              ),
+            ),
+          );
+        case 'quick_actions':
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
               children: [
-                Expanded(
-                  child: _QuickActionChip(
-                    icon: Icons.pets_rounded,
-                    label: 'Pet',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const PetFormScreen()),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _QuickActionChip(
+                        icon: Icons.pets_rounded,
+                        label: 'Pet',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const PetFormScreen()),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _QuickActionChip(
-                    icon: Icons.medication_rounded,
-                    label: 'Med',
-                    onTap: () {
-                      if (state.pets.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Add a pet first before adding medicine.')),
-                        );
-                        return;
-                      }
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const MedFormScreen()),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _QuickActionChip(
-                    icon: Icons.event_rounded,
-                    label: 'Visit',
-                    onTap: () {
-                      if (state.pets.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Add a pet first before adding a vet visit.')),
-                        );
-                        return;
-                      }
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const VisitFormScreen()),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _QuickActionChip(
-                    icon: Icons.payments_outlined,
-                    label: 'Costs',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _QuickActionChip(
+                        icon: Icons.medication_rounded,
+                        label: 'Med',
+                        onTap: () {
+                          if (state.pets.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Add a pet first before adding medicine.')),
+                            );
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const MedFormScreen()),
+                          );
+                        },
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _QuickActionChip(
+                        icon: Icons.event_rounded,
+                        label: 'Visit',
+                        onTap: () {
+                          if (state.pets.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Add a pet first before adding a vet visit.')),
+                            );
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const VisitFormScreen()),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _QuickActionChip(
+                        icon: Icons.payments_outlined,
+                        label: 'Costs',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => DocumentVaultScreen(petId: activePetId),
+                          ),
+                        ),
+                        icon: const Icon(Icons.folder_outlined, size: 16),
+                        label: Text('Vault (${state.documents.length})'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ActivityTimelineScreen(petId: activePetId),
+                          ),
+                        ),
+                        icon: const Icon(Icons.timeline_rounded, size: 16),
+                        label: const Text('Timeline'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => SitterModeScreen(petId: activePetId),
+                          ),
+                        ),
+                        icon: const Icon(Icons.badge_outlined, size: 16),
+                        label: const Text('Sitter'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const DocumentVaultScreen(),
-                      ),
+          );
+        case 'routines':
+          if (state.pets.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.playlist_add_check_rounded, color: cs.primary, size: 20),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'One-Tap Routines',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const RoutinesScreen()),
+                          ),
+                          child: Text(routines.isEmpty ? 'Create' : 'Manage'),
+                        ),
+                      ],
                     ),
-                    icon: const Icon(Icons.folder_outlined, size: 17),
-                    label: Text('Vault (${state.documents.length})'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ActivityTimelineScreen(),
+                    if (routines.isEmpty)
+                      Text(
+                        'Bundle morning meds, breakfast & fresh water into one tap.',
+                        style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: routines.take(4).map((b) {
+                          final pet = state.petById(b.petId);
+                          return FilledButton.tonalIcon(
+                            onPressed: () async {
+                              final n = await state.runRoutineBundle(b);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Done! Logged $n item${n == 1 ? '' : 's'} for ${pet?.name ?? 'pet'}.'),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: Icon(
+                              b.timeOfDay == 'evening'
+                                  ? Icons.nights_stay_outlined
+                                  : Icons.wb_sunny_outlined,
+                              size: 16,
+                            ),
+                            label: Text(b.name),
+                          );
+                        }).toList(),
                       ),
-                    ),
-                    icon: const Icon(Icons.timeline_rounded, size: 17),
-                    label: const Text('Timeline'),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
-            if (state.monthlyBudget > 0 &&
-                state.currentMonthSpending >= state.monthlyBudget * 0.8) ...[
-              const SizedBox(height: 12),
-              Card(
-                color: state.currentMonthSpending >= state.monthlyBudget
-                    ? AppColors.coralSoft
-                    : AppColors.amberSoft,
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: state.currentMonthSpending >= state.monthlyBudget
-                        ? AppColors.coralAlert
-                        : AppColors.amberWarn,
-                  ),
-                  title: Text(
-                    state.currentMonthSpending >= state.monthlyBudget
-                        ? 'Monthly budget exceeded'
-                        : 'Approaching monthly budget',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '\$${state.currentMonthSpending.toStringAsFixed(2)} of \$${state.monthlyBudget.toStringAsFixed(2)} this month',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ExpensesScreen()),
-                  ),
-                ),
-              ),
-            ],
-            if (state.isBackupOverdue) ...[
-              const SizedBox(height: 10),
-              Card(
-                color: cs.secondaryContainer.withValues(alpha: 0.65),
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Icons.backup_outlined, color: cs.primary),
-                  title: const Text(
-                    'Local backup reminder',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    state.lastBackupAt == null
-                        ? 'No JSON backup exported yet — save a copy safely.'
-                        : 'Last backup: ${DateFormat('MMM d, y').format(state.lastBackupAt!)}',
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => onNavigateTab(4),
-                    child: const Text('Backup'),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Card(
+          );
+        case 'food_water':
+          final feedCount = state.todayFeedings.where((f) => matchesPet(f.petId)).length;
+          final waterCount = state.todayWaterRefills.where((w) => matchesPet(w.petId)).length;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -261,14 +369,12 @@ class TodayScreen extends StatelessWidget {
                       children: [
                         StatusBadge(
                           icon: Icons.restaurant_rounded,
-                          label:
-                              '${state.todayFeedings.length} meal${state.todayFeedings.length == 1 ? '' : 's'}',
+                          label: '$feedCount meal${feedCount == 1 ? '' : 's'}',
                           tone: BadgeTone.primary,
                         ),
                         StatusBadge(
                           icon: Icons.water_drop_rounded,
-                          label:
-                              '${state.todayWaterRefills.length} water refill${state.todayWaterRefills.length == 1 ? '' : 's'}',
+                          label: '$waterCount water refill${waterCount == 1 ? '' : 's'}',
                           tone: BadgeTone.info,
                         ),
                         if (state.lowFoodSupplies.isNotEmpty)
@@ -303,207 +409,423 @@ class TodayScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            Row(
+          );
+        case 'meds':
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Today's Medicines",
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                Row(
+                  children: [
+                    Text(
+                      "Today's Medicines",
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const Spacer(),
+                    if (todayItems.isNotEmpty)
+                      Text(
+                        '$handledCount/${todayItems.length} done',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                  ],
                 ),
-                const Spacer(),
-                if (todayItems.isNotEmpty)
-                  Text(
-                    '${state.todayGivenCount}/${state.todayTotalCount} given',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: cs.primary,
-                      fontWeight: FontWeight.w700,
+                const SizedBox(height: 10),
+                if (state.pets.isEmpty)
+                  EmptyStateCard(
+                    icon: Icons.pets_rounded,
+                    title: 'Add your first pet',
+                    message:
+                        'Start by creating a pet profile with species, weight, allergies, and vet info.',
+                    actionLabel: 'Add Pet',
+                    onAction: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PetFormScreen()),
+                    ),
+                  )
+                else if (todayItems.isEmpty)
+                  EmptyStateCard(
+                    icon: Icons.check_circle_outline_rounded,
+                    title: 'No doses scheduled today',
+                    message:
+                        'Add a daily, every-other-day, weekly, or monthly medicine to see your unified checklist here.',
+                    actionLabel: 'Add Medicine',
+                    onAction: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const MedFormScreen()),
+                    ),
+                  )
+                else
+                  ...todayItems.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _TodayDoseTile(
+                        item: item,
+                        onSkip: () => _showSkipDialog(context, item),
+                      ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 10),
-            if (state.pets.isEmpty)
-              EmptyStateCard(
-                icon: Icons.pets_rounded,
-                title: 'Add your first pet',
-                message:
-                    'Start by creating a pet profile with species, weight, allergies, and vet info.',
-                actionLabel: 'Add Pet',
-                onAction: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const PetFormScreen()),
-                ),
-              )
-            else if (todayItems.isEmpty)
-              EmptyStateCard(
-                icon: Icons.check_circle_outline_rounded,
-                title: 'No doses scheduled today',
-                message:
-                    'Add a daily, weekly, or monthly medicine to see your unified checklist here.',
-                actionLabel: 'Add Medicine',
-                onAction: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const MedFormScreen()),
-                ),
-              )
-            else
-              ...todayItems.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _TodayDoseTile(item: item),
-                ),
-              ),
-            if (dosageAlerts.isNotEmpty ||
-                dueVaccines.isNotEmpty ||
-                nutritionAlerts.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'Health Alerts',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+          );
+        case 'tasks':
+          if (state.pets.isEmpty || dueTasks.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Due Care Tasks',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
-              ),
-              const SizedBox(height: 8),
-              ...nutritionAlerts.map((n) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.restaurant_rounded, color: AppColors.amberWarn),
-                      title: Text(
-                        n.title,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(n.message),
-                      trailing: TextButton(
-                        onPressed: () async {
-                          await state.saveSymptomLog(SymptomLog(
-                            id: '',
-                            petId: n.petId,
-                            tags: [n.suggestedSymptomTag],
-                            severity: 2,
-                            notes: n.message,
-                            recordedAt: DateTime.now(),
-                          ));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Logged to Symptom Diary!'),
-                              ),
-                            );
-                          }
-                        },
-                        child: const Text('Log'),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-              ...dosageAlerts.map((a) {
-                final pet = state.petById(a.medication.petId);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.scale_rounded, color: AppColors.amberWarn),
-                      title: Text(
-                        '${pet?.name ?? 'Pet'} • ${a.medication.name}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(a.message),
-                      trailing: const StatusBadge(label: 'Dosage', tone: BadgeTone.warning),
-                      onTap: pet == null
-                          ? null
-                          : () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => PetDetailScreen(petId: pet.id),
-                                ),
-                              ),
-                    ),
-                  ),
-                );
-              }),
-              ...dueVaccines.take(3).map((v) {
-                final pet = state.petById(v.petId);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.vaccines_outlined,
-                        color: v.isOverdue ? AppColors.coralAlert : AppColors.amberWarn,
-                      ),
-                      title: Text(
-                        '${pet?.name ?? 'Pet'} • ${v.name}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        v.nextDueDate != null
-                            ? 'Due ${DateFormat('MMM d, y').format(v.nextDueDate!)}'
-                            : v.dueStatusLabel,
-                      ),
-                      trailing: StatusBadge(
-                        label: v.dueStatusLabel,
-                        tone: v.isOverdue ? BadgeTone.danger : BadgeTone.warning,
-                      ),
-                      onTap: pet == null
-                          ? null
-                          : () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => PetDetailScreen(petId: pet.id),
-                                ),
-                              ),
-                    ),
-                  ),
-                );
-              }),
-            ],
-            if (lowRefills.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Text(
-                    'Refill Alerts',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => onNavigateTab(2),
-                    child: const Text('See all'),
-                  ),
-                ],
-              ),
-              ...lowRefills.take(3).map((med) {
-                final pet = state.petById(med.petId);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.inventory_2_outlined, color: AppColors.amberWarn),
-                      title: Text(
-                        '${med.name}${pet != null ? ' • ${pet.name}' : ''}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(med.remainingLabel),
-                      trailing: const StatusBadge(label: 'Low', tone: BadgeTone.warning),
-                      onTap: () => Navigator.of(context).push(
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => MedFormScreen(existing: med),
+                          builder: (_) => CareTasksScreen(petId: activePetId),
+                        ),
+                      ),
+                      child: const Text('All tasks'),
+                    ),
+                  ],
+                ),
+                ...dueTasks.take(3).map((t) {
+                  final pet = state.petById(t.petId);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: ListTile(
+                        leading: Icon(
+                          t.category.icon,
+                          color: t.isOverdue ? AppColors.coralAlert : AppColors.amberWarn,
+                        ),
+                        title: Text(
+                          '${pet?.name ?? 'Pet'} • ${t.title}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(t.dueStatusLabel),
+                        trailing: FilledButton.tonal(
+                          onPressed: () => state.markCareTaskDone(t),
+                          child: const Text('Done'),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          );
+        case 'digest':
+          if (state.pets.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.insights_rounded, color: cs.primary, size: 20),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Weekly Care Digest (7d)',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        StatusBadge(
+                          icon: Icons.medication_rounded,
+                          label: '${digest.dosesGiven} doses',
+                          tone: BadgeTone.success,
+                        ),
+                        if (digest.dosesSkipped > 0)
+                          StatusBadge(
+                            icon: Icons.skip_next_rounded,
+                            label: '${digest.dosesSkipped} skipped',
+                            tone: BadgeTone.neutral,
+                          ),
+                        StatusBadge(
+                          icon: Icons.restaurant_rounded,
+                          label: '${digest.mealsLogged} meals',
+                          tone: BadgeTone.primary,
+                        ),
+                        StatusBadge(
+                          icon: Icons.water_drop_rounded,
+                          label: '${digest.waterRefills} water',
+                          tone: BadgeTone.info,
+                        ),
+                        StatusBadge(
+                          icon: Icons.cleaning_services_outlined,
+                          label: '${digest.careEntries} care',
+                          tone: BadgeTone.neutral,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        case 'alerts':
+          final hasBudgetAlert = state.monthlyBudget > 0 &&
+              state.currentMonthSpending >= state.monthlyBudget * 0.8;
+          if (!hasBudgetAlert &&
+              !state.isBackupOverdue &&
+              dosageAlerts.isEmpty &&
+              dueVaccines.isEmpty &&
+              nutritionAlerts.isEmpty &&
+              lowRefills.isEmpty) {
+            return const SizedBox.shrink();
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Alerts & Reminders',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                if (hasBudgetAlert)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      color: state.currentMonthSpending >= state.monthlyBudget
+                          ? AppColors.coralSoft
+                          : AppColors.amberSoft,
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(
+                          Icons.account_balance_wallet_outlined,
+                          color: state.currentMonthSpending >= state.monthlyBudget
+                              ? AppColors.coralAlert
+                              : AppColors.amberWarn,
+                        ),
+                        title: Text(
+                          state.currentMonthSpending >= state.monthlyBudget
+                              ? 'Monthly budget exceeded'
+                              : 'Approaching monthly budget',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '\$${state.currentMonthSpending.toStringAsFixed(2)} of \$${state.monthlyBudget.toStringAsFixed(2)} this month',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const ExpensesScreen()),
                         ),
                       ),
                     ),
                   ),
-                );
-              }),
-            ],
-            if (state.pets.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              AdherenceHeatmap(countsByDay: state.doseCountsByDay(days: 28)),
-            ],
-            const SizedBox(height: 16),
+                if (state.isBackupOverdue)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      color: cs.secondaryContainer.withValues(alpha: 0.65),
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(Icons.backup_outlined, color: cs.primary),
+                        title: const Text(
+                          'Local backup reminder',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          state.lastBackupAt == null
+                              ? 'No backup exported yet — save a .zip or .json copy.'
+                              : 'Last backup: ${DateFormat('MMM d, y').format(state.lastBackupAt!)}',
+                        ),
+                        trailing: TextButton(
+                          onPressed: () => onNavigateTab(4),
+                          child: const Text('Backup'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ...nutritionAlerts.map((n) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.restaurant_rounded, color: AppColors.amberWarn),
+                          title: Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text(n.message),
+                          trailing: TextButton(
+                            onPressed: () async {
+                              await state.saveSymptomLog(SymptomLog(
+                                id: '',
+                                petId: n.petId,
+                                tags: [n.suggestedSymptomTag],
+                                severity: 2,
+                                notes: n.message,
+                                recordedAt: DateTime.now(),
+                              ));
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Logged to Symptom Diary!')),
+                                );
+                              }
+                            },
+                            child: const Text('Log'),
+                          ),
+                        ),
+                      ),
+                    )),
+                ...dosageAlerts.map((a) {
+                  final pet = state.petById(a.medication.petId);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.scale_rounded, color: AppColors.amberWarn),
+                        title: Text(
+                          '${pet?.name ?? 'Pet'} • ${a.medication.name}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(a.message),
+                        trailing: const StatusBadge(label: 'Dosage', tone: BadgeTone.warning),
+                        onTap: pet == null
+                            ? null
+                            : () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => PetDetailScreen(petId: pet.id),
+                                  ),
+                                ),
+                      ),
+                    ),
+                  );
+                }),
+                ...dueVaccines.take(3).map((v) {
+                  final pet = state.petById(v.petId);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.vaccines_outlined,
+                          color: v.isOverdue ? AppColors.coralAlert : AppColors.amberWarn,
+                        ),
+                        title: Text(
+                          '${pet?.name ?? 'Pet'} • ${v.name}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          v.nextDueDate != null
+                              ? 'Due ${DateFormat('MMM d, y').format(v.nextDueDate!)}'
+                              : v.dueStatusLabel,
+                        ),
+                        trailing: StatusBadge(
+                          label: v.dueStatusLabel,
+                          tone: v.isOverdue ? BadgeTone.danger : BadgeTone.warning,
+                        ),
+                        onTap: pet == null
+                            ? null
+                            : () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => PetDetailScreen(petId: pet.id),
+                                  ),
+                                ),
+                      ),
+                    ),
+                  );
+                }),
+                ...lowRefills.take(3).map((med) {
+                  final pet = state.petById(med.petId);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.inventory_2_outlined, color: AppColors.amberWarn),
+                        title: Text(
+                          '${med.name}${pet != null ? ' • ${pet.name}' : ''}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(med.remainingLabel),
+                        trailing: const StatusBadge(label: 'Low', tone: BadgeTone.warning),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => MedFormScreen(existing: med),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          );
+        case 'heatmap':
+          if (state.pets.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: AdherenceHeatmap(
+              countsByDay: state.doseCountsByDay(days: 28, petId: activePetId),
+            ),
+          );
+        default:
+          return const SizedBox.shrink();
+      }
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _greeting(state.ownerName),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+            ),
+            Text(
+              dateLabel,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Search all records',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Customize Today',
+            icon: const Icon(Icons.dashboard_customize_outlined),
+            onPressed: () => showTodayCustomizeSheet(context),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: state.reloadAll,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            ...state.todayCardOrder.map(buildSection),
             Row(
               children: [
                 Text(
@@ -623,7 +945,7 @@ class _AdherenceHeroCard extends StatelessWidget {
                   total == 0
                       ? 'All caught up'
                       : given == total
-                          ? 'All doses done today!'
+                          ? 'All doses handled today!'
                           : '${total - given} dose${total - given == 1 ? '' : 's'} remaining today',
                   style: const TextStyle(
                     color: Colors.white,
@@ -714,22 +1036,52 @@ class _QuickActionChip extends StatelessWidget {
 
 class _TodayDoseTile extends StatelessWidget {
   final TodayDoseItem item;
+  final VoidCallback onSkip;
 
-  const _TodayDoseTile({required this.item});
+  const _TodayDoseTile({required this.item, required this.onSkip});
 
   @override
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
     final cs = Theme.of(context).colorScheme;
     final given = item.isGiven;
-    final givenTimeLabel = given
-        ? DateFormat('h:mm a').format(item.log!.givenAt)
-        : null;
+    final skipped = item.isSkipped;
+    final handled = item.isHandled;
+    final timeLabel = handled ? DateFormat('h:mm a').format(item.log!.givenAt) : null;
 
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => state.toggleDoseGiven(item),
+        onTap: () async {
+          final wasHandled = item.isHandled;
+          await state.toggleDoseGiven(item);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    wasHandled
+                        ? 'Undid ${item.medication.name}'
+                        : 'Logged ${item.medication.name} for ${item.pet.name}',
+                  ),
+                  action: SnackBarAction(
+                    label: 'Undo',
+                    onPressed: () {
+                      final refreshed = state.todaySchedule.where(
+                        (x) =>
+                            x.medication.id == item.medication.id &&
+                            x.scheduledSlot == item.scheduledSlot,
+                      );
+                      if (refreshed.isNotEmpty) {
+                        state.toggleDoseGiven(refreshed.first);
+                      }
+                    },
+                  ),
+                ),
+              );
+          }
+        },
         onLongPress: () => showEmergencyCardSheet(
           context,
           pet: item.pet,
@@ -756,8 +1108,8 @@ class _TodayDoseTile extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
-                              decoration: given ? TextDecoration.lineThrough : null,
-                              color: given ? cs.onSurfaceVariant : null,
+                              decoration: handled ? TextDecoration.lineThrough : null,
+                              color: handled ? cs.onSurfaceVariant : null,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -765,7 +1117,9 @@ class _TodayDoseTile extends StatelessWidget {
                         const SizedBox(width: 8),
                         StatusBadge(
                           label: item.scheduledSlot,
-                          tone: given ? BadgeTone.success : BadgeTone.neutral,
+                          tone: given
+                              ? BadgeTone.success
+                              : (skipped ? BadgeTone.warning : BadgeTone.neutral),
                         ),
                       ],
                     ),
@@ -778,10 +1132,22 @@ class _TodayDoseTile extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(
-                          'Given at $givenTimeLabel (tap to undo)',
+                          'Given at $timeLabel (tap to undo)',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: AppColors.mintSuccess,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else if (skipped)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          'Skipped${item.log!.skipReason.isNotEmpty ? ' • ${item.log!.skipReason}' : ''} (tap to undo)',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.amberWarn,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -798,24 +1164,36 @@ class _TodayDoseTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              if (!handled)
+                IconButton(
+                  tooltip: 'Skip today',
+                  icon: const Icon(Icons.skip_next_rounded, size: 22),
+                  onPressed: onSkip,
+                ),
+              const SizedBox(width: 4),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: given ? AppColors.mintSuccess : Colors.transparent,
+                  color: given
+                      ? AppColors.mintSuccess
+                      : (skipped ? AppColors.amberWarn : Colors.transparent),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: given
                         ? AppColors.mintSuccess
-                        : cs.outline.withValues(alpha: 0.6),
+                        : (skipped
+                            ? AppColors.amberWarn
+                            : cs.outline.withValues(alpha: 0.6)),
                     width: 2,
                   ),
                 ),
                 child: given
                     ? const Icon(Icons.check_rounded, color: Colors.white, size: 20)
-                    : null,
+                    : (skipped
+                        ? const Icon(Icons.remove_rounded, color: Colors.white, size: 20)
+                        : null),
               ),
             ],
           ),

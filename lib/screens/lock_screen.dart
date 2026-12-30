@@ -5,12 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../services/app_lock_service.dart';
+import '../services/biometric_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
 /// Full-screen PIN keypad gate shown when App Lock is enabled and locked.
 class LockScreen extends StatefulWidget {
-  const LockScreen({super.key});
+  final VoidCallback? onBiometricUnlocked;
+
+  const LockScreen({super.key, this.onBiometricUnlocked});
 
   @override
   State<LockScreen> createState() => _LockScreenState();
@@ -24,6 +27,8 @@ class _LockScreenState extends State<LockScreen>
   late final AnimationController _shakeController;
   String _pin = '';
   String? _errorMessage;
+  bool _biometricAvailable = false;
+  bool _biometricBusy = false;
 
   @override
   void initState() {
@@ -32,6 +37,35 @@ class _LockScreenState extends State<LockScreen>
       vsync: this,
       duration: const Duration(milliseconds: 420),
     );
+    _initBiometrics();
+  }
+
+  Future<void> _initBiometrics() async {
+    final canAuth = await BiometricService.canAuthenticate();
+    if (!mounted) return;
+    final biometricEnabled = context.read<AppState>().biometricEnabled;
+    if (canAuth && biometricEnabled) {
+      setState(() => _biometricAvailable = true);
+      await _authenticateWithBiometrics();
+    }
+  }
+
+  Future<void> _authenticateWithBiometrics() async {
+    if (_biometricBusy) return;
+    setState(() {
+      _biometricBusy = true;
+      _errorMessage = null;
+    });
+    final ok = await BiometricService.authenticate(
+      title: 'Unlock ${AppConstants.appName}',
+      subtitle: 'Confirm your identity to access your pets',
+    );
+    if (!mounted) return;
+    setState(() => _biometricBusy = false);
+    if (ok) {
+      HapticFeedback.lightImpact();
+      widget.onBiometricUnlocked?.call();
+    }
   }
 
   @override
@@ -354,6 +388,39 @@ class _LockScreenState extends State<LockScreen>
                           label: const Text('Unlock'),
                         ),
                       ),
+                      if (_biometricAvailable) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: 240,
+                          child: FilledButton.tonalIcon(
+                            onPressed: _biometricBusy
+                                ? null
+                                : _authenticateWithBiometrics,
+                            icon: _biometricBusy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.fingerprint_rounded,
+                                    size: 22,
+                                  ),
+                            label: const Text('Unlock with Biometrics'),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 13,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

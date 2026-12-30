@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/care_log.dart';
+import '../models/care_task.dart';
 import '../models/dose_log.dart';
 import '../models/expense_entry.dart';
 import '../models/feeding_goal.dart';
@@ -10,15 +11,17 @@ import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/pet_document.dart';
+import '../models/routine_bundle.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
+import '../models/vet_contact.dart';
 import '../models/vet_visit.dart';
 import '../models/visit_prep_item.dart';
 import '../models/water_log.dart';
 import '../models/weight_log.dart';
 
 class AppDatabase {
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
   static const String dbName = 'vetpocket.db';
 
   AppDatabase._();
@@ -44,6 +47,7 @@ class AppDatabase {
         await _createV5Tables(db);
         await _createV6Tables(db);
         await _createV7Tables(db);
+        await _createV8Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _createV2Tables(db);
@@ -52,6 +56,7 @@ class AppDatabase {
         if (oldVersion < 5) await _createV5Tables(db);
         if (oldVersion < 6) await _createV6Tables(db);
         if (oldVersion < 7) await _createV7Tables(db);
+        if (oldVersion < 8) await _createV8Tables(db);
       },
     );
     return _db!;
@@ -312,6 +317,83 @@ class AppDatabase {
         FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
       )
     ''');
+  }
+
+  static Future<void> _createV8Tables(Database db) async {
+    // v0.4.2-beta flexible med schedules & Skip Today support
+    for (final sql in [
+      "ALTER TABLE medications ADD COLUMN weekdays TEXT NOT NULL DEFAULT ''",
+      'ALTER TABLE medications ADD COLUMN interval_days INTEGER NOT NULL DEFAULT 0',
+      "ALTER TABLE medications ADD COLUMN taper_note TEXT NOT NULL DEFAULT ''",
+      'ALTER TABLE dose_logs ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0',
+      "ALTER TABLE dose_logs ADD COLUMN skip_reason TEXT NOT NULL DEFAULT ''",
+    ]) {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
+
+    // v0.4.4-beta Vet Clinic & Care Contacts Directory
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS vet_contacts (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'primaryVet',
+        phone TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        hours TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+
+    // v0.4.5-beta Recurring Care Tasks & Pet Milestones
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS care_tasks (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        interval_days INTEGER NOT NULL DEFAULT 30,
+        last_done_at TEXT,
+        next_due_at TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    // v0.4.3-beta One-Tap Routine Bundles ("Morning / Night Care")
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS routine_bundles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        pet_id TEXT NOT NULL,
+        time_of_day TEXT NOT NULL DEFAULT 'morning',
+        medication_ids TEXT NOT NULL DEFAULT '',
+        include_meal INTEGER NOT NULL DEFAULT 1,
+        default_food_name TEXT NOT NULL DEFAULT '',
+        default_food_amount REAL NOT NULL DEFAULT 1,
+        default_food_unit TEXT NOT NULL DEFAULT 'cups',
+        include_water INTEGER NOT NULL DEFAULT 1,
+        include_care INTEGER NOT NULL DEFAULT 0,
+        care_summary TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+
+    // Performance optimization: SQLite indexes on hot filter/sort columns
+    for (final idxSql in [
+      'CREATE INDEX IF NOT EXISTS idx_medications_pet_id ON medications(pet_id)',
+      'CREATE INDEX IF NOT EXISTS idx_vet_visits_pet_date ON vet_visits(pet_id, date_time)',
+      'CREATE INDEX IF NOT EXISTS idx_feeding_logs_pet_fed ON feeding_logs(pet_id, fed_at)',
+      'CREATE INDEX IF NOT EXISTS idx_water_logs_pet_logged ON water_logs(pet_id, logged_at)',
+      'CREATE INDEX IF NOT EXISTS idx_care_logs_pet_logged ON care_logs(pet_id, logged_at)',
+      'CREATE INDEX IF NOT EXISTS idx_pet_documents_pet_id ON pet_documents(pet_id)',
+      'CREATE INDEX IF NOT EXISTS idx_care_tasks_pet_id ON care_tasks(pet_id)',
+      'CREATE INDEX IF NOT EXISTS idx_routine_bundles_pet_id ON routine_bundles(pet_id)',
+    ]) {
+      await db.execute(idxSql);
+    }
   }
 
   // ---- Pets ----
@@ -575,10 +657,76 @@ class AppDatabase {
     await db.delete('pet_documents', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Vet Contacts (v0.4.4-beta) ----
+  Future<List<VetContact>> getVetContacts() async {
+    final db = await database;
+    final rows = await db.query('vet_contacts', orderBy: 'name ASC');
+    return rows.map(VetContact.fromMap).toList();
+  }
+
+  Future<void> upsertVetContact(VetContact contact) async {
+    final db = await database;
+    await db.insert(
+      'vet_contacts',
+      contact.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteVetContact(String id) async {
+    final db = await database;
+    await db.delete('vet_contacts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Care Tasks & Milestones (v0.4.5-beta) ----
+  Future<List<CareTask>> getCareTasks() async {
+    final db = await database;
+    final rows = await db.query('care_tasks', orderBy: 'next_due_at ASC');
+    return rows.map(CareTask.fromMap).toList();
+  }
+
+  Future<void> upsertCareTask(CareTask task) async {
+    final db = await database;
+    await db.insert(
+      'care_tasks',
+      task.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteCareTask(String id) async {
+    final db = await database;
+    await db.delete('care_tasks', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---- Routine Bundles (v0.4.3-beta) ----
+  Future<List<RoutineBundle>> getRoutineBundles() async {
+    final db = await database;
+    final rows = await db.query('routine_bundles', orderBy: 'time_of_day ASC, name ASC');
+    return rows.map(RoutineBundle.fromMap).toList();
+  }
+
+  Future<void> upsertRoutineBundle(RoutineBundle bundle) async {
+    final db = await database;
+    await db.insert(
+      'routine_bundles',
+      bundle.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteRoutineBundle(String id) async {
+    final db = await database;
+    await db.delete('routine_bundles', where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---- Utility ----
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('routine_bundles');
+      await txn.delete('care_tasks');
+      await txn.delete('vet_contacts');
       await txn.delete('pet_documents');
       await txn.delete('visit_prep_items');
       await txn.delete('expenses');

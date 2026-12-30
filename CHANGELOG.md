@@ -2,6 +2,15 @@
 
 > **Status:** VetPocket is currently in **Beta**. All releases remain `-beta` pre-releases until a full release is explicitly declared.
 
+## 0.5.0-beta (build 27) — Major Beta Update (Includes v0.4.1-beta–v0.4.5-beta + Optimizations)
+- **v0.4.1-beta** — Added **Biometric Unlock** (native Android `BiometricPrompt`, zero plugins) + configurable **Auto-Lock Timer** (`Manual` / `Immediately` / `1m` / `5m`), **Instant Undo Bar** on dose logs, and **Edit Any Past Dose Log**.
+- **v0.4.2-beta** — Added **Flexible Med Schedules** (every other day, custom Mon–Sun weekdays, tapering notes), **Dose Calendar** (given/skipped/missed monthly view), **"Skip Today" (with reason)**, and **Travel Time-Zone Shift**.
+- **v0.4.3-beta** — Added **One-Tap Routine Bundles** (*"Morning / Night Care"*), **Sitter Mode** (hides expenses/vault receipts), and **PDF Care Pack** sharing.
+- **v0.4.4-beta** — Added **Vet Clinic & Care Contacts Directory** (call/email/maps actions) and **One-Tap Vet & Refill Message Templates**.
+- **v0.4.5-beta** — Added **Recurring Care Tasks & Pet Milestones** (flea/tick, heartworm, grooming, dental, habitat, birthday countdowns) and **Interactive Home Screen Widget Buttons** (`+ Dose`, `+ Meal`, `+ Water`).
+- **v0.5.0-beta** — Added **Customizable Today Dashboard** (show/hide & drag-reorder cards), **Top Pet Switcher Strip** (per-pet accent tint), **Full `.zip` Media Backups** (`formatVersion 5`, bundles JSON + photos & vault files), **Weekly Care Digest**, **Global Search**, and SQLite `v8` migration.
+- **Optimizations** — Parallel `Future.wait` reloads + table-scoped writes, 8 new SQLite indexes, memoized `todaySchedule`/`combinedExpenses`, `context.select` rebuild narrowing, cached `PetAvatar` thumbnail decoding (`cacheWidth`/`cacheHeight`), fingerprint-gated notification/widget sync, orphaned media cleanup, and **R8 code + resource shrinking**.
+
 ## 0.4.0-beta (build 21) — Major Beta Update (Includes v0.3.2-beta–v0.3.6-beta)
 - **v0.3.2-beta** — Added **Real Pet Photos & Avatars** (camera/gallery picker stored offline in app documents, with seamless species emoji fallback across `PetAvatar` and `PetFormScreen`).
 - **v0.3.3-beta** — Added **Notification Quick Actions** (`Mark Given`, `Snooze 30m`, `Mark Fed`) on Android dose & meal notifications plus **per-pet mute reminder toggles**.

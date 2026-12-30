@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -24,10 +25,13 @@ class _MedFormScreenState extends State<MedFormScreen> {
   late final TextEditingController _remainingCtrl;
   late final TextEditingController _thresholdCtrl;
   late final TextEditingController _instructionsCtrl;
+  late final TextEditingController _intervalDaysCtrl;
+  late final TextEditingController _taperNoteCtrl;
 
   String? _petId;
   late String _frequency;
   late List<String> _scheduleTimes;
+  late List<int> _weekdays;
   late DateTime _startDate;
   DateTime? _endDate;
   late MedicationStatus _status;
@@ -41,6 +45,16 @@ class _MedFormScreenState extends State<MedFormScreen> {
     'Weekly',
     'Monthly',
     'As needed',
+  ];
+
+  static const _weekdayLabels = [
+    (1, 'Mon'),
+    (2, 'Tue'),
+    (3, 'Wed'),
+    (4, 'Thu'),
+    (5, 'Fri'),
+    (6, 'Sat'),
+    (7, 'Sun'),
   ];
 
   bool get _isEditing => widget.existing != null;
@@ -64,10 +78,15 @@ class _MedFormScreenState extends State<MedFormScreen> {
           : '5',
     );
     _instructionsCtrl = TextEditingController(text: e?.instructions ?? '');
+    _intervalDaysCtrl = TextEditingController(
+      text: (e?.intervalDays ?? 0) > 0 ? e!.intervalDays.toString() : '',
+    );
+    _taperNoteCtrl = TextEditingController(text: e?.taperNote ?? '');
 
     _petId = e?.petId ?? widget.initialPetId;
     _frequency = e?.frequency ?? 'Once daily';
     _scheduleTimes = List<String>.from(e?.scheduleTimes ?? ['08:00']);
+    _weekdays = List<int>.from(e?.weekdays ?? const [])..sort();
     _startDate = e?.startDate ?? DateTime.now();
     _endDate = e?.endDate;
     _status = e?.status ?? MedicationStatus.active;
@@ -80,6 +99,8 @@ class _MedFormScreenState extends State<MedFormScreen> {
     _remainingCtrl.dispose();
     _thresholdCtrl.dispose();
     _instructionsCtrl.dispose();
+    _intervalDaysCtrl.dispose();
+    _taperNoteCtrl.dispose();
     super.dispose();
   }
 
@@ -137,6 +158,8 @@ class _MedFormScreenState extends State<MedFormScreen> {
 
     setState(() => _saving = true);
     final pet = state.petById(chosenPetId);
+    final parsedInterval = int.tryParse(_intervalDaysCtrl.text.trim()) ?? 0;
+    final sortedWeekdays = List<int>.from(_weekdays)..sort();
     final med = Medication(
       id: widget.existing?.id ?? '',
       petId: chosenPetId,
@@ -144,6 +167,9 @@ class _MedFormScreenState extends State<MedFormScreen> {
       dosage: _dosageCtrl.text.trim(),
       frequency: _frequency,
       scheduleTimes: _scheduleTimes,
+      weekdays: sortedWeekdays,
+      intervalDays: parsedInterval < 0 ? 0 : parsedInterval,
+      taperNote: _taperNoteCtrl.text.trim(),
       startDate: _startDate,
       endDate: _endDate,
       remainingDoses: double.tryParse(_remainingCtrl.text.trim()),
@@ -308,6 +334,62 @@ class _MedFormScreenState extends State<MedFormScreen> {
                     ),
                 ],
               ),
+              const SizedBox(height: 14),
+              Text(
+                'Custom Days of Week (opt.)',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Leave unselected to follow the frequency above.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (dayNum, label) in _weekdayLabels)
+                    FilterChip(
+                      label: Text(label),
+                      selected: _weekdays.contains(dayNum),
+                      onSelected: (selected) {
+                        setState(() {
+                          if (selected) {
+                            if (!_weekdays.contains(dayNum)) {
+                              _weekdays.add(dayNum);
+                              _weekdays.sort();
+                            }
+                          } else {
+                            _weekdays.remove(dayNum);
+                          }
+                        });
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _intervalDaysCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Repeat every X days (opt.)',
+                  hintText: '0 = off (use frequency above)',
+                  prefixIcon: Icon(Icons.event_repeat_rounded),
+                  suffixText: 'days',
+                ),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                validator: (v) {
+                  final raw = (v ?? '').trim();
+                  if (raw.isEmpty) return null;
+                  final n = int.tryParse(raw);
+                  if (n == null || n < 0) return 'Enter 0 or a positive number';
+                  return null;
+                },
+              ),
             ],
             const SizedBox(height: 14),
             Row(
@@ -391,6 +473,16 @@ class _MedFormScreenState extends State<MedFormScreen> {
               decoration: const InputDecoration(
                 labelText: 'Instructions / Notes',
                 hintText: 'e.g., Give with food; refrigerate after opening',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _taperNoteCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Tapering / Step-down Plan (opt.)',
+                hintText: 'e.g., Week 1: 1 tab daily; Week 2: 1/2 tab every other day',
+                prefixIcon: Icon(Icons.trending_down_rounded),
               ),
             ),
             const SizedBox(height: 22),

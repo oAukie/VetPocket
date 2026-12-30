@@ -40,7 +40,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final appState = context.read<AppState>();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      appState.markAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
+      appState.checkAutoLockOnResume();
       _handlePendingShortcut();
     }
   }
@@ -54,8 +59,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           MaterialPageRoute(builder: (_) => const FoodWaterScreen()),
         );
         break;
+      case 'widget_meal':
+        await showLogFeedingDialog(context);
+        break;
+      case 'widget_water':
+        await showLogWaterDialog(context);
+        break;
+      case 'widget_dose':
       case 'meds':
-        _navigateToTab(2);
+        _navigateToTab(shortcut == 'widget_dose' ? 0 : 2);
         break;
       case 'visits':
         _navigateToTab(3);
@@ -84,8 +96,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    final showSettingsBadge = state.availableUpdate != null || state.isBackupOverdue;
+    final showSettingsBadge = context.select<AppState, bool>(
+      (s) => s.availableUpdate != null || s.isBackupOverdue,
+    );
     final screens = [
       TodayScreen(onNavigateTab: _navigateToTab),
       const PetsScreen(),

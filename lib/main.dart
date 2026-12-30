@@ -32,7 +32,7 @@ class VetPocketApp extends StatelessWidget {
       home: !state.isInitialized
           ? const _SplashScreen()
           : (state.isLocked
-              ? const LockScreen()
+              ? LockScreen(onBiometricUnlocked: state.unlockAfterBiometric)
               : (state.onboardingComplete
                   ? const HomeShell()
                   : const OnboardingScreen())),

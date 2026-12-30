@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/vet_visit.dart';
+import '../screens/sitter_mode_screen.dart';
 import '../services/handoff_service.dart';
 
 Future<void> showHandoffSheet(
@@ -45,17 +46,19 @@ Future<void> showHandoffSheet(
             children: [
               Icon(Icons.badge_outlined, color: Theme.of(ctx).colorScheme.primary),
               const SizedBox(width: 10),
-              Text(
-                'Pet Sitter Handoff — ${pet.name}',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+              Expanded(
+                child: Text(
+                  'Pet Sitter Handoff — ${pet.name}',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 340),
+            constraints: const BoxConstraints(maxHeight: 320),
             child: SingleChildScrollView(
               child: Container(
                 width: double.infinity,
@@ -74,7 +77,23 @@ Future<void> showHandoffSheet(
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SitterModeScreen(petId: pet.id),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('Open Full Sitter Mode'),
+            ),
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(

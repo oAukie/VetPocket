@@ -34,6 +34,11 @@ class VetPocketWidgetProvider : AppWidgetProvider() {
         private const val DEFAULT_NEXT_ITEM = "All caught up!"
         private const val DEFAULT_UPDATED_AT = ""
 
+        private const val REQUEST_CODE_OPEN = 100
+        private const val REQUEST_CODE_DOSE = 101
+        private const val REQUEST_CODE_MEAL = 102
+        private const val REQUEST_CODE_WATER = 103
+
         fun updateAppWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
@@ -63,18 +68,55 @@ class VetPocketWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_updated_at, View.VISIBLE)
             }
 
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                createLaunchPendingIntent(context, REQUEST_CODE_OPEN)
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_dose,
+                createLaunchPendingIntent(
+                    context,
+                    REQUEST_CODE_DOSE,
+                    MainActivity.ACTION_WIDGET_DOSE
+                )
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_meal,
+                createLaunchPendingIntent(
+                    context,
+                    REQUEST_CODE_MEAL,
+                    MainActivity.ACTION_WIDGET_MEAL
+                )
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_btn_water,
+                createLaunchPendingIntent(
+                    context,
+                    REQUEST_CODE_WATER,
+                    MainActivity.ACTION_WIDGET_WATER
+                )
+            )
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun createLaunchPendingIntent(
+            context: Context,
+            requestCode: Int,
+            actionName: String? = null
+        ): PendingIntent {
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (actionName != null) {
+                    action = actionName
+                }
             }
-            val pendingIntent = PendingIntent.getActivity(
+            return PendingIntent.getActivity(
                 context,
-                appWidgetId,
+                requestCode,
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-
-            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
 }

@@ -7,12 +7,19 @@ import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/today_customize_sheet.dart';
 import '../widgets/update_dialog.dart';
 import 'activity_timeline_screen.dart';
+import 'care_tasks_screen.dart';
 import 'document_vault_screen.dart';
+import 'dose_calendar_screen.dart';
 import 'expenses_screen.dart';
 import 'food_water_screen.dart';
+import 'global_search_screen.dart';
 import 'lock_screen.dart';
+import 'routines_screen.dart';
+import 'sitter_mode_screen.dart';
+import 'vet_contacts_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -38,6 +45,12 @@ class SettingsScreen extends StatelessWidget {
     ('0.3.5-beta', 'Android home screen widget & long-press app shortcuts', true),
     ('0.3.6-beta', 'Monthly expense charts, budget alerts & CSV export', true),
     ('0.4.0-beta', 'Major beta update: Activity timeline, backup reminders & PIN lock', true),
+    ('0.4.1-beta', 'Biometric unlock, auto-lock timer, instant undo & edit past logs', true),
+    ('0.4.2-beta', 'Flexible med schedules, dose calendar, Skip Today & travel shift', true),
+    ('0.4.3-beta', 'Sitter Mode, PDF care pack & one-tap routine bundles', true),
+    ('0.4.4-beta', 'Vet clinic contacts directory & refill/vet message templates', true),
+    ('0.4.5-beta', 'Recurring care tasks, milestones & interactive widget buttons', true),
+    ('0.5.0-beta', 'Major beta update: Custom Today, pet switcher, ZIP backup, search & R8', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -170,6 +183,21 @@ class SettingsScreen extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportZipBackup(BuildContext context) async {
+    try {
+      final state = context.read<AppState>();
+      final bundle = state.buildBackupBundle();
+      await BackupService.exportZipAndShare(bundle);
+      await state.markBackupCompleted();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('ZIP export failed: $e')),
         );
       }
     }
@@ -542,6 +570,74 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
+                  leading: Icon(Icons.search_rounded, color: cs.primary),
+                  title: const Text('Global Search'),
+                  subtitle: const Text('Search pets, meds, visits, notes & vault docs'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.dashboard_customize_outlined, color: cs.primary),
+                  title: const Text('Customize Today Dashboard'),
+                  subtitle: const Text('Show, hide, or reorder Today cards'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showTodayCustomizeSheet(context),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.playlist_add_check_rounded, color: cs.primary),
+                  title: const Text('One-Tap Routine Bundles'),
+                  subtitle: Text('${state.routineBundles.length} saved routines'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RoutinesScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.badge_outlined, color: cs.primary),
+                  title: const Text('Pet Sitter Mode'),
+                  subtitle: const Text('Focused care view & PDF care pack'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SitterModeScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.contact_phone_outlined, color: cs.primary),
+                  title: const Text('Vet & Care Contacts'),
+                  subtitle: Text('${state.vetContacts.length} saved contacts'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const VetContactsScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.task_alt_rounded, color: cs.primary),
+                  title: const Text('Care Tasks & Milestones'),
+                  subtitle: Text('${state.careTasks.length} tasks & milestones'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CareTasksScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.calendar_month_outlined, color: cs.primary),
+                  title: const Text('Dose Calendar'),
+                  subtitle: const Text('Monthly given, skipped & missed view'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DoseCalendarScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
                   leading: Icon(Icons.folder_outlined, color: cs.primary),
                   title: const Text('Offline Document Vault'),
                   subtitle: Text('${state.documents.length} saved files'),
@@ -585,25 +681,33 @@ class SettingsScreen extends StatelessWidget {
                 const Divider(),
                 ListTile(
                   leading: Icon(
-                    Icons.upload_file_outlined,
+                    Icons.folder_zip_outlined,
                     color: state.isBackupOverdue ? AppColors.amberWarn : cs.primary,
                   ),
-                  title: const Text('Export JSON Backup'),
+                  title: const Text('Full Media Backup (.zip)'),
+                  subtitle: const Text('Bundles JSON data + photos & vault files'),
+                  trailing: state.isBackupOverdue
+                      ? const StatusBadge(label: 'Due', tone: BadgeTone.warning)
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _exportZipBackup(context),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.upload_file_outlined, color: cs.primary),
+                  title: const Text('Export JSON Backup (Data Only)'),
                   subtitle: Text(
                     state.lastBackupAt == null
                         ? 'Save or share all pet records to a local file'
                         : 'Last backup: ${DateFormat('MMM d, y').format(state.lastBackupAt!)}',
                   ),
-                  trailing: state.isBackupOverdue
-                      ? const StatusBadge(label: 'Due', tone: BadgeTone.warning)
-                      : const Icon(Icons.chevron_right_rounded),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _exportBackup(context),
                 ),
                 const Divider(),
                 ListTile(
                   leading: Icon(Icons.download_for_offline_outlined, color: cs.primary),
-                  title: const Text('Restore from JSON Backup'),
-                  subtitle: const Text('Import records from another phone'),
+                  title: const Text('Restore Backup (.json or .zip)'),
+                  subtitle: const Text('Import records and photos from another phone'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _restoreBackup(context),
                 ),
@@ -666,6 +770,45 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: const Text('Require a 4–8 digit PIN when VetPocket launches'),
                 ),
                 if (state.appLockEnabled) ...[
+                  const Divider(),
+                  SwitchListTile(
+                    value: state.biometricEnabled,
+                    onChanged: (v) => state.setBiometricEnabled(v),
+                    secondary: Icon(Icons.fingerprint_rounded, color: cs.primary),
+                    title: const Text('Biometric Unlock'),
+                    subtitle: const Text('Use fingerprint or face alongside your PIN'),
+                  ),
+                  const Divider(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(Icons.timer_outlined, color: cs.primary),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Text(
+                            'Auto-Lock Timer',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                        DropdownButton<int>(
+                          value: const [-1, 0, 60, 300].contains(state.autoLockSeconds)
+                              ? state.autoLockSeconds
+                              : -1,
+                          underline: const SizedBox.shrink(),
+                          items: const [
+                            DropdownMenuItem(value: -1, child: Text('Manual only')),
+                            DropdownMenuItem(value: 0, child: Text('Immediately')),
+                            DropdownMenuItem(value: 60, child: Text('1 minute')),
+                            DropdownMenuItem(value: 300, child: Text('5 minutes')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) state.setAutoLockSeconds(v);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                   const Divider(),
                   ListTile(
                     leading: Icon(Icons.password_rounded, color: cs.primary),
@@ -798,7 +941,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (Beta: 0.1.0-beta → 0.4.0-beta)',
+            'Release Roadmap (Beta: 0.1.0-beta → 0.5.0-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

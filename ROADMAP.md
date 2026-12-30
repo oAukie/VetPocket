@@ -29,3 +29,21 @@
 - [x] **v0.3.6-beta** — Monthly Expense Charts, Budget Alerts & CSV Export
 - [x] **v0.4.0-beta** — Major Beta Update: Unified Pet Activity Timeline, Auto-Backup Reminders, Offline PIN App Lock, `formatVersion 4` backups, SQLite `v7` & CI Node 24 action upgrades
 
+## v0.4.x-beta → v0.5.0-beta
+- [x] **v0.4.1-beta** — Biometric Unlock & Auto-Lock Timer (native Android `BiometricPrompt` alongside PIN + Immediately / 1m / 5m / Manual) + **Instant Undo Bar & Edit Any Past Log**
+- [x] **v0.4.2-beta** — Flexible Med Schedules & Dose Calendar (every-other-day, custom weekdays, tapering notes, monthly given/skipped/missed calendar) + **"Skip Today" (with reason) & Travel Time-Zone Shift**
+- [x] **v0.4.3-beta** — Sitter Mode & Care Pack Export (focused view hiding expenses/vault receipts + shareable PDF care pack) + **One-Tap Routine Bundles ("Morning / Night Care")**
+- [x] **v0.4.4-beta** — Vet Clinic & Care Contacts Directory (reusable clinics, specialists, groomers, boarding & poison-control numbers with call/email/maps) + **One-Tap Vet & Refill Message Templates**
+- [x] **v0.4.5-beta** — Recurring Care Tasks & Pet Milestones (flea/tick, heartworm, nail trims, grooming, filter swaps, dental cleanings + birthday countdowns) + **Interactive Home Screen Widget Buttons** (`+ Dose` / `+ Meal` / `+ Water`)
+- [x] **v0.5.0-beta** — Major Beta Update: **Customizable Today Dashboard** (show/hide & drag-reorder cards), **Top Pet Switcher Strip** (with per-pet accent colors), Full `.zip` Media Backups (JSON + photos & vault files), Weekly Care Digest, Global Search & Accessibility Polish
+
+### Completed Optimizations (`v0.5.0-beta`)
+- [x] **Parallel SQLite reloads + targeted table writes** — Replaced serial `reloadAll()` with `Future.wait` batching and table-scoped reloads on common edits
+- [x] **SQLite query indexes** — Added indexes on `pet_id` and timestamp columns across 8 hot tables
+- [x] **UI rebuild & memoization pass** — Cached `todaySchedule` / `combinedExpenses` and used `context.select` on `HomeShell`
+- [x] **Smooth image & file rendering** — Cached file existence checks and added `cacheWidth`/`cacheHeight` thumbnail decoding in `PetAvatar`
+- [x] **Smaller APK & R8 shrinking** — Enabled `isMinifyEnabled` / `isShrinkResources` with safe `proguard-rules.pro` keep rules
+- [x] **Smart notification & widget sync** — Fingerprint dedup skips redundant `cancelAll()`/reschedules and unchanged home-widget updates
+- [x] **Orphaned media cleanup** — Safely deletes replaced/removed pet photos, symptom photos, and vault files when records or pets are deleted
+
+
