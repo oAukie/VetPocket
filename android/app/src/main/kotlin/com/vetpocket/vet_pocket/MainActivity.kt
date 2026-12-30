@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
-import android.hardware.fingerprint.FingerprintManager
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -128,15 +127,7 @@ class MainActivity : FlutterActivity() {
                     manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
                 }
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
-                    if (!packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)) {
-                        return false
-                    }
-                    @Suppress("DEPRECATION")
-                    val fingerprintManager = getSystemService(FingerprintManager::class.java)
-                        ?: return false
-                    @Suppress("DEPRECATION")
-                    fingerprintManager.isHardwareDetected &&
-                        fingerprintManager.hasEnrolledFingerprints()
+                    packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
                 }
                 else -> false
             }
