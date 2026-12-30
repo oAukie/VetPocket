@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/home_shell.dart';
+import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -30,9 +31,11 @@ class VetPocketApp extends StatelessWidget {
       themeMode: state.themeMode,
       home: !state.isInitialized
           ? const _SplashScreen()
-          : (state.onboardingComplete
-              ? const HomeShell()
-              : const OnboardingScreen()),
+          : (state.isLocked
+              ? const LockScreen()
+              : (state.onboardingComplete
+                  ? const HomeShell()
+                  : const OnboardingScreen())),
     );
   }
 }

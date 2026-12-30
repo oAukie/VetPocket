@@ -8,6 +8,11 @@ import '../models/medication.dart';
 import '../models/pet.dart';
 import '../models/vet_visit.dart';
 
+typedef NotificationActionCallback = Future<void> Function({
+  required String actionId,
+  required String payload,
+});
+
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
@@ -17,9 +22,19 @@ class NotificationService {
   static const String refillChannelId = 'vetpocket_refills';
   static const String mealChannelId = 'vetpocket_meals';
 
+  // Quick action IDs (v0.3.3-beta)
+  static const String actionMarkGiven = 'mark_given';
+  static const String actionSnooze30 = 'snooze_30';
+  static const String actionMarkFed = 'mark_fed';
+
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
+  NotificationActionCallback? _actionHandler;
+
+  void setActionHandler(NotificationActionCallback handler) {
+    _actionHandler = handler;
+  }
 
   Future<void> initialize() async {
     if (_initialized || kIsWeb) return;
@@ -27,10 +42,23 @@ class NotificationService {
       tz.initializeTimeZones();
       const android = AndroidInitializationSettings('@mipmap/ic_launcher');
       const settings = InitializationSettings(android: android);
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: _handleResponse,
+      );
       _initialized = true;
     } catch (e) {
       debugPrint('NotificationService init skipped: $e');
+    }
+  }
+
+  void _handleResponse(NotificationResponse response) {
+    final actionId = response.actionId ?? '';
+    final payload = response.payload ?? '';
+    if (actionId.isEmpty || payload.isEmpty) return;
+    final handler = _actionHandler;
+    if (handler != null) {
+      handler(actionId: actionId, payload: payload);
     }
   }
 
@@ -78,6 +106,69 @@ class NotificationService {
     return (hour, minute);
   }
 
+  /// Pure helper returning only pets that have notifications enabled.
+  static Set<String> unmutedPetIds(List<Pet> pets) =>
+      pets.where((p) => !p.notificationsMuted).map((p) => p.id).toSet();
+
+  /// Encodes a dose reminder payload for quick actions (`dose|<medId>|<petId>|<slot>`).
+  static String encodeDosePayload({
+    required String medicationId,
+    required String petId,
+    required String slot,
+  }) =>
+      'dose|$medicationId|$petId|$slot';
+
+  /// Encodes a meal reminder payload for quick actions (`meal|<petId>|<slot>`).
+  static String encodeMealPayload({
+    required String petId,
+    required String slot,
+  }) =>
+      'meal|$petId|$slot';
+
+  Future<void> scheduleSnooze({
+    required String title,
+    required String body,
+    required String payload,
+    Duration delay = const Duration(minutes: 30),
+  }) async {
+    await initialize();
+    if (!_initialized) return;
+    final fireAt = tz.TZDateTime.now(tz.local).add(delay);
+    final notifId = 8000 + (DateTime.now().millisecondsSinceEpoch % 1000);
+    try {
+      await _plugin.zonedSchedule(
+        id: notifId,
+        title: title,
+        body: body,
+        scheduledDate: fireAt,
+        payload: payload,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            doseChannelId,
+            'Medicine Dose Reminders',
+            channelDescription: 'Snoozed reminder for pet care',
+            importance: Importance.high,
+            priority: Priority.high,
+            actions: [
+              AndroidNotificationAction(
+                actionMarkGiven,
+                'Mark Given',
+                showsUserInterface: true,
+              ),
+              AndroidNotificationAction(
+                actionSnooze30,
+                'Snooze 30m',
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Snooze schedule failed: $e');
+    }
+  }
+
   Future<void> showTestNotification() async {
     await initialize();
     if (!_initialized) return;
@@ -93,6 +184,9 @@ class NotificationService {
           channelDescription: 'Daily reminders to give scheduled pet medications',
           importance: Importance.high,
           priority: Priority.high,
+          actions: [
+            AndroidNotificationAction(actionSnooze30, 'Snooze 30m'),
+          ],
         ),
       ),
     );
@@ -114,13 +208,15 @@ class NotificationService {
     if (!enabled) return 0;
 
     final petNames = {for (final p in pets) p.id: p.name};
+    final activePetIds = unmutedPetIds(pets);
     final now = tz.TZDateTime.now(tz.local);
     int scheduledCount = 0;
 
-    // 1. Daily dose reminders for active scheduled meds
+    // 1. Daily dose reminders for active scheduled meds (respecting per-pet mute)
     int medIdx = 0;
     for (final med in medications) {
       if (!med.isActive || med.frequency == 'As needed') continue;
+      if (!activePetIds.contains(med.petId)) continue;
       final petName = petNames[med.petId] ?? 'your pet';
       for (final slot in med.scheduleTimes) {
         final parts = slot.split(':');
@@ -156,6 +252,11 @@ class NotificationService {
             id: notifId,
             title: 'Time for $petName\'s ${med.name}',
             body: '${med.dosage} • Scheduled for $slot',
+            payload: encodeDosePayload(
+              medicationId: med.id,
+              petId: med.petId,
+              slot: slot,
+            ),
             scheduledDate: nextFire,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             matchDateTimeComponents: DateTimeComponents.time,
@@ -166,6 +267,17 @@ class NotificationService {
                 channelDescription: 'Daily reminders for scheduled pet meds',
                 importance: Importance.high,
                 priority: Priority.high,
+                actions: [
+                  AndroidNotificationAction(
+                    actionMarkGiven,
+                    'Mark Given',
+                    showsUserInterface: true,
+                  ),
+                  AndroidNotificationAction(
+                    actionSnooze30,
+                    'Snooze 30m',
+                  ),
+                ],
               ),
             ),
           );
@@ -176,9 +288,10 @@ class NotificationService {
       }
     }
 
-    // 2. Daily meal reminders from FeedingGoals (v0.2.2)
+    // 2. Daily meal reminders from FeedingGoals (respecting per-pet mute)
     int mealIdx = 0;
     for (final goal in feedingGoals) {
+      if (!activePetIds.contains(goal.petId)) continue;
       final petName = petNames[goal.petId] ?? 'your pet';
       for (final slot in goal.mealReminderTimes) {
         final parts = slot.split(':');
@@ -210,6 +323,7 @@ class NotificationService {
             body: goal.hasFoodGoal
                 ? 'Daily goal: ${goal.dailyFoodAmount} ${goal.dailyFoodUnit}'
                 : 'Time for a meal and fresh water check!',
+            payload: encodeMealPayload(petId: goal.petId, slot: slot),
             scheduledDate: nextFire,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             matchDateTimeComponents: DateTimeComponents.time,
@@ -220,6 +334,17 @@ class NotificationService {
                 channelDescription: 'Daily reminders for pet meals and fresh water',
                 importance: Importance.defaultImportance,
                 priority: Priority.defaultPriority,
+                actions: [
+                  AndroidNotificationAction(
+                    actionMarkFed,
+                    'Mark Fed',
+                    showsUserInterface: true,
+                  ),
+                  AndroidNotificationAction(
+                    actionSnooze30,
+                    'Snooze 30m',
+                  ),
+                ],
               ),
             ),
           );
@@ -231,10 +356,11 @@ class NotificationService {
       }
     }
 
-    // 3. Vet visit reminders (24h and 2h before)
+    // 3. Vet visit reminders (24h and 2h before, respecting per-pet mute)
     int visitIdx = 0;
     for (final visit in visits) {
       if (!visit.isUpcoming) continue;
+      if (!activePetIds.contains(visit.petId)) continue;
       final petName = petNames[visit.petId] ?? 'your pet';
       final offsets = [
         (const Duration(hours: 24), 'tomorrow'),
@@ -285,8 +411,10 @@ class NotificationService {
       }
     }
 
-    // 4. Low-refill morning summary (at quietEndHour + 1, capped at 10:00)
-    final lowMeds = medications.where((m) => m.isLowRefill).toList();
+    // 4. Low-refill morning summary (only unmuted pets)
+    final lowMeds = medications
+        .where((m) => m.isLowRefill && activePetIds.contains(m.petId))
+        .toList();
     if (lowMeds.isNotEmpty) {
       final names = lowMeds.take(3).map((m) => m.name).join(', ');
       final extra = lowMeds.length > 3 ? ' +${lowMeds.length - 3} more' : '';

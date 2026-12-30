@@ -8,8 +8,11 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/update_dialog.dart';
+import 'activity_timeline_screen.dart';
+import 'document_vault_screen.dart';
 import 'expenses_screen.dart';
 import 'food_water_screen.dart';
+import 'lock_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -29,6 +32,12 @@ class SettingsScreen extends StatelessWidget {
     ('0.2.5-beta', 'Potty, litter box & habitat/tank maintenance log', true),
     ('0.3.0-beta', 'Major beta update: Custom app icon, nutrition PDF & sitter meal card', true),
     ('0.3.1-beta', 'Permanent release signing for seamless in-place APK updates', true),
+    ('0.3.2-beta', 'Real pet photos & avatars (camera/gallery, emoji fallback)', true),
+    ('0.3.3-beta', 'Notification quick actions (Mark Given, Snooze, Fed) & pet mute', true),
+    ('0.3.4-beta', 'Offline document vault for lab PDFs, vaccines & receipts', true),
+    ('0.3.5-beta', 'Android home screen widget & long-press app shortcuts', true),
+    ('0.3.6-beta', 'Monthly expense charts, budget alerts & CSV export', true),
+    ('0.4.0-beta', 'Major beta update: Activity timeline, backup reminders & PIN lock', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -153,8 +162,10 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _exportBackup(BuildContext context) async {
     try {
-      final bundle = context.read<AppState>().buildBackupBundle();
+      final state = context.read<AppState>();
+      final bundle = state.buildBackupBundle();
       await BackupService.exportAndShare(bundle);
+      await state.markBackupCompleted();
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -531,6 +542,26 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
+                  leading: Icon(Icons.folder_outlined, color: cs.primary),
+                  title: const Text('Offline Document Vault'),
+                  subtitle: Text('${state.documents.length} saved files'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DocumentVaultScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.timeline_rounded, color: cs.primary),
+                  title: const Text('Unified Activity Timeline'),
+                  subtitle: const Text('Meds, meals, care, health, visits & docs'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ActivityTimelineScreen()),
+                  ),
+                ),
+                const Divider(),
+                ListTile(
                   leading: Icon(Icons.restaurant_rounded, color: cs.primary),
                   title: const Text('Food & Water Tracker'),
                   subtitle: Text(
@@ -553,10 +584,19 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const Divider(),
                 ListTile(
-                  leading: Icon(Icons.upload_file_outlined, color: cs.primary),
+                  leading: Icon(
+                    Icons.upload_file_outlined,
+                    color: state.isBackupOverdue ? AppColors.amberWarn : cs.primary,
+                  ),
                   title: const Text('Export JSON Backup'),
-                  subtitle: const Text('Save or share all pet records to a local file'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  subtitle: Text(
+                    state.lastBackupAt == null
+                        ? 'Save or share all pet records to a local file'
+                        : 'Last backup: ${DateFormat('MMM d, y').format(state.lastBackupAt!)}',
+                  ),
+                  trailing: state.isBackupOverdue
+                      ? const StatusBadge(label: 'Due', tone: BadgeTone.warning)
+                      : const Icon(Icons.chevron_right_rounded),
                   onTap: () => _exportBackup(context),
                 ),
                 const Divider(),
@@ -567,6 +607,80 @@ class SettingsScreen extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _restoreBackup(context),
                 ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.event_repeat_rounded, color: cs.primary),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Text(
+                          'Backup Reminder',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      DropdownButton<int>(
+                        value: const [0, 7, 14, 30].contains(state.backupReminderDays)
+                            ? state.backupReminderDays
+                            : 30,
+                        underline: const SizedBox.shrink(),
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('Off')),
+                          DropdownMenuItem(value: 7, child: Text('7 days')),
+                          DropdownMenuItem(value: 14, child: Text('14 days')),
+                          DropdownMenuItem(value: 30, child: Text('30 days')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) state.setBackupReminderDays(v);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Privacy & App Lock',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: state.appLockEnabled,
+                  onChanged: (enable) async {
+                    if (enable) {
+                      await showSetupPinDialog(context);
+                    } else {
+                      await state.disableAppLock();
+                    }
+                  },
+                  secondary: Icon(Icons.lock_outline_rounded, color: cs.primary),
+                  title: const Text('PIN App Lock'),
+                  subtitle: const Text('Require a 4–8 digit PIN when VetPocket launches'),
+                ),
+                if (state.appLockEnabled) ...[
+                  const Divider(),
+                  ListTile(
+                    leading: Icon(Icons.password_rounded, color: cs.primary),
+                    title: const Text('Change PIN'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => showSetupPinDialog(context),
+                  ),
+                  const Divider(),
+                  ListTile(
+                    leading: Icon(Icons.lock_rounded, color: cs.primary),
+                    title: const Text('Lock App Now'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => state.lockNow(),
+                  ),
+                ],
               ],
             ),
           ),
@@ -684,7 +798,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (Beta: 0.1.0-beta → 0.3.1-beta)',
+            'Release Roadmap (Beta: 0.1.0-beta → 0.4.0-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

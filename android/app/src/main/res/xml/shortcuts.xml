@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="shortcut_log_meal"
+        android:shortcutLongLabel="@string/shortcut_log_meal_long"
+        android:shortcutShortLabel="@string/shortcut_log_meal_short">
+        <intent
+            android:action="com.vetpocket.SHORTCUT_MEAL"
+            android:targetClass="com.vetpocket.vet_pocket.MainActivity"
+            android:targetPackage="com.vetpocket.vet_pocket" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="shortcut_meds"
+        android:shortcutLongLabel="@string/shortcut_meds_long"
+        android:shortcutShortLabel="@string/shortcut_meds_short">
+        <intent
+            android:action="com.vetpocket.SHORTCUT_MEDS"
+            android:targetClass="com.vetpocket.vet_pocket.MainActivity"
+            android:targetPackage="com.vetpocket.vet_pocket" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="shortcut_visits"
+        android:shortcutLongLabel="@string/shortcut_visits_long"
+        android:shortcutShortLabel="@string/shortcut_visits_short">
+        <intent
+            android:action="com.vetpocket.SHORTCUT_VISITS"
+            android:targetClass="com.vetpocket.vet_pocket.MainActivity"
+            android:targetPackage="com.vetpocket.vet_pocket" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="shortcut_pets"
+        android:shortcutLongLabel="@string/shortcut_pets_long"
+        android:shortcutShortLabel="@string/shortcut_pets_short">
+        <intent
+            android:action="com.vetpocket.SHORTCUT_PETS"
+            android:targetClass="com.vetpocket.vet_pocket.MainActivity"
+            android:targetPackage="com.vetpocket.vet_pocket" />
+    </shortcut>
+</shortcuts>

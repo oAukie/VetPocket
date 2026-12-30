@@ -39,6 +39,8 @@ class Pet {
   final String emergencyVetPhone;
   final String notes;
   final int colorValue;
+  final String photoPath;
+  final bool notificationsMuted;
   final DateTime createdAt;
 
   const Pet({
@@ -57,6 +59,8 @@ class Pet {
     this.emergencyVetPhone = '',
     this.notes = '',
     required this.colorValue,
+    this.photoPath = '',
+    this.notificationsMuted = false,
     required this.createdAt,
   });
 
@@ -101,6 +105,8 @@ class Pet {
     String? emergencyVetPhone,
     String? notes,
     int? colorValue,
+    String? photoPath,
+    bool? notificationsMuted,
     DateTime? createdAt,
   }) {
     return Pet(
@@ -119,6 +125,8 @@ class Pet {
       emergencyVetPhone: emergencyVetPhone ?? this.emergencyVetPhone,
       notes: notes ?? this.notes,
       colorValue: colorValue ?? this.colorValue,
+      photoPath: photoPath ?? this.photoPath,
+      notificationsMuted: notificationsMuted ?? this.notificationsMuted,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -139,6 +147,8 @@ class Pet {
         'emergency_vet_phone': emergencyVetPhone,
         'notes': notes,
         'color_value': colorValue,
+        'photo_path': photoPath,
+        'notifications_muted': notificationsMuted ? 1 : 0,
         'created_at': createdAt.toIso8601String(),
       };
 
@@ -167,6 +177,9 @@ class Pet {
       emergencyVetPhone: (map['emergency_vet_phone'] as String?) ?? '',
       notes: (map['notes'] as String?) ?? '',
       colorValue: (map['color_value'] as int?) ?? 0xFF2A7B76,
+      photoPath: (map['photo_path'] as String?) ?? '',
+      notificationsMuted: (map['notifications_muted'] as num?)?.toInt() == 1 ||
+          map['notifications_muted'] == true,
       createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
           DateTime.now(),
     );

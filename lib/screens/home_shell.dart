@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../services/home_widget_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/update_dialog.dart';
+import 'food_water_screen.dart';
 import 'meds_screen.dart';
 import 'pets_screen.dart';
 import 'settings_screen.dart';
@@ -17,13 +19,51 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoCheckForUpdates());
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlePendingShortcut();
+      _autoCheckForUpdates();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _handlePendingShortcut();
+    }
+  }
+
+  Future<void> _handlePendingShortcut() async {
+    final shortcut = await HomeWidgetService.consumePendingShortcut();
+    if (!mounted || shortcut == null || shortcut.isEmpty) return;
+    switch (shortcut) {
+      case 'meal':
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const FoodWaterScreen()),
+        );
+        break;
+      case 'meds':
+        _navigateToTab(2);
+        break;
+      case 'visits':
+        _navigateToTab(3);
+        break;
+      case 'pets':
+        _navigateToTab(1);
+        break;
+    }
   }
 
   Future<void> _autoCheckForUpdates() async {
@@ -44,7 +84,8 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final hasUpdate = context.watch<AppState>().availableUpdate != null;
+    final state = context.watch<AppState>();
+    final showSettingsBadge = state.availableUpdate != null || state.isBackupOverdue;
     final screens = [
       TodayScreen(onNavigateTab: _navigateToTab),
       const PetsScreen(),
@@ -84,11 +125,11 @@ class _HomeShellState extends State<HomeShell> {
           ),
           NavigationDestination(
             icon: Badge(
-              isLabelVisible: hasUpdate,
+              isLabelVisible: showSettingsBadge,
               child: const Icon(Icons.settings_outlined),
             ),
             selectedIcon: Badge(
-              isLabelVisible: hasUpdate,
+              isLabelVisible: showSettingsBadge,
               child: const Icon(Icons.settings_rounded),
             ),
             label: 'Settings',

@@ -14,6 +14,7 @@ import '../models/feeding_log.dart';
 import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
+import '../models/pet_document.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
@@ -42,9 +43,10 @@ class BackupBundle {
   final List<FoodSupply> foodSupplies;
   final List<FeedingGoal> feedingGoals;
   final List<CareLog> careLogs;
+  final List<PetDocument> documents;
 
   const BackupBundle({
-    this.formatVersion = 3,
+    this.formatVersion = 4,
     required this.appVersion,
     required this.exportedAt,
     required this.ownerName,
@@ -63,6 +65,7 @@ class BackupBundle {
     this.foodSupplies = const [],
     this.feedingGoals = const [],
     this.careLogs = const [],
+    this.documents = const [],
   });
 
   int get totalRecords =>
@@ -79,7 +82,8 @@ class BackupBundle {
       waterLogs.length +
       foodSupplies.length +
       feedingGoals.length +
-      careLogs.length;
+      careLogs.length +
+      documents.length;
 
   Map<String, dynamic> toJson() => {
         'app': AppConstants.appName,
@@ -102,6 +106,7 @@ class BackupBundle {
         'food_supplies': foodSupplies.map((e) => e.toMap()).toList(),
         'feeding_goals': feedingGoals.map((e) => e.toMap()).toList(),
         'care_logs': careLogs.map((e) => e.toMap()).toList(),
+        'pet_documents': documents.map((e) => e.toMap()).toList(),
       };
 
   static BackupBundle fromJson(Map<String, dynamic> json) {
@@ -135,6 +140,7 @@ class BackupBundle {
       foodSupplies: parseList('food_supplies', FoodSupply.fromMap),
       feedingGoals: parseList('feeding_goals', FeedingGoal.fromMap),
       careLogs: parseList('care_logs', CareLog.fromMap),
+      documents: parseList('pet_documents', PetDocument.fromMap),
     );
   }
 }

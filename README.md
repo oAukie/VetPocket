@@ -2,23 +2,23 @@
 
 **VetPocket** is a warm, offline-first Android app for tracking your pets' **medicines**, **dose history**, **vaccinations**, **weights**, **symptoms & photos**, **vet visits**, **expenses**, and **emergency safety info** — distributed directly as a sideloadable APK.
 
-## Current Version: `v0.3.1-beta` (build 15)
+## Current Version: `v0.4.0-beta` (build 21)
 
-VetPocket is currently in **Beta** — all GitHub Releases are titled **`-beta`** and marked **Pre-release** until a full release is explicitly declared. Existing git tags `v0.2.0`–`v0.3.1` were kept unchanged for link and semver compatibility; all future tags include `-beta` (starting with `v0.3.2-beta`).
+VetPocket is currently in **Beta** — all GitHub Releases are titled **`-beta`** and marked **Pre-release** until a full release is explicitly declared. Existing git tags `v0.2.0`–`v0.3.1` were kept unchanged for link and semver compatibility; all future tags include `-beta` (starting with `v0.4.0-beta`).
 
-Completed **`v0.1.0-beta` → `v0.2.0-beta` → `v0.3.0-beta` → `v0.3.1-beta`** (permanent release signing for seamless in-place APK updates)! See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+Completed **`v0.1.0-beta` → `v0.2.0-beta` → `v0.3.0-beta` → `v0.3.1-beta` → `v0.4.0-beta`**! See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
-## Feature Highlights (`v0.3.1-beta`)
+## Feature Highlights (`v0.4.0-beta`)
 - **Fresh Personalized Onboarding** — Always starts clean; asks your name, `lb`/`kg` preference, auto-update toggle, and optional first pet.
-- **Unified Today Dashboard** — Daily adherence ring, one-tap timestamped dose checklist (prevents double-dosing), Food & Water Today card, Health Alerts (overdue vaccines, ≥10% weight-change dosage shifts, appetite/hydration alerts), Refill Alerts, and **28-Day Dose Adherence Heatmap**.
-- **Local Reminders (`v0.1.1-beta`)** — Daily dose & meal reminders, 24h & 2h vet appointment alerts, low-refill alerts, configurable **Quiet Hours**, and test notification button.
-- **Vaccines, Weight Chart & Dosage Alert (`v0.1.2-beta`)** — Due-date badges, custom-painted weight trend chart (`lb`/`kg`), and automatic warning when weight shifts ≥10% from prescribed weight.
-- **Symptom & Behavior Diary (`v0.1.3-beta`)** — Multi-species tags, 1–5 severity slider, and private camera/gallery photo notes.
-- **Vet Visit Prep Checklist & Expenses (`v0.1.4-beta`)** — Auto-fills questions from overdue vaccines, low refills, dosage/nutrition alerts, and 30-day symptoms; records vet answers; tracks total vet/medicine/supply spend by category.
-- **Pet Sitter Handoff & Local Backup (`v0.1.5-beta`)** — One-tap copy/share care summary (including feeding goals, pantry alerts & care notes) and offline JSON Backup/Restore (`formatVersion 3`, Merge or Replace).
-- **Food, Water, Pantry & Care (`v0.2.1-beta`–`v0.2.5-beta`)** — Exact meal tracking, Repeat Last Meal, water refills, feeding goals, appetite/hydration shift alerts, pantry bag cost-per-day & expense auto-sync, plus potty/litter/habitat care logs.
-- **PDF Vet Health Summary (`v0.2.0-beta` / `v0.3.0-beta`)** — Printable/shareable PDF report with profile, safety alerts, meds, vaccines, weights, symptoms, nutrition, pantry, care logs, visits, and emergency contacts.
-- **Search, Themes & Auto-Update** — Instant search on Meds & Visits, Light/Dark/System Material 3 themes, permanent APK release signing (`v0.3.1-beta`), and built-in GitHub Releases APK updater.
+- **Real Pet Photos & Multi-Species Profiles (`v0.3.2-beta`)** — Store camera/gallery photos offline with species emoji fallback.
+- **Unified Today Dashboard** — Daily adherence ring, one-tap dose checklist, Food & Water Today card, Health Alerts, Refill Alerts, Budget & Backup alerts, Vault & Timeline shortcuts, and **28-Day Dose Adherence Heatmap**.
+- **Smart Local Reminders (`v0.1.1-beta` / `v0.3.3-beta`)** — Daily dose & meal reminders with **`Mark Given` / `Snooze 30m` / `Mark Fed`** quick actions, 24h & 2h vet visit alerts, low-refill alerts, **Quiet Hours**, and **per-pet mute toggles**.
+- **Offline Document Vault (`v0.3.4-beta`)** — Attach lab PDFs, vaccine records, prescriptions, X-rays, and receipts offline with image previews, sharing, and categories.
+- **Home Screen Widget & App Shortcuts (`v0.3.5-beta`)** — Native Android home widget showing today's doses/meals/next due item plus 4 long-press launcher shortcuts.
+- **Expense Charts, Budgets & CSV (`v0.3.6-beta`)** — 6-month category spend chart, monthly budget warnings (80%/100%), and CSV export.
+- **Unified Activity Timeline, Auto-Backup Reminders & PIN Lock (`v0.4.0-beta`)** — Chronological timeline across all 9 log types, configurable backup reminders (`formatVersion 4` JSON backups), and offline salted SHA-256 PIN app lock.
+- **PDF Vet Health Summary & Sitter Card** — Shareable vet health report and pet sitter handoff card.
+- **Search, Themes & Permanent-Key Auto-Update** — Instant search, Light/Dark/System themes, permanent APK release signing, and GitHub Releases auto-updater.
 
 ## Build the Android APK
 
@@ -26,5 +26,5 @@ Completed **`v0.1.0-beta` → `v0.2.0-beta` → `v0.3.0-beta` → `v0.3.1-beta`*
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.3.1-beta --build-number=15
+flutter build apk --release --build-name=0.4.0-beta --build-number=21
 ```

@@ -10,6 +10,8 @@ import '../widgets/emergency_card_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
+import 'activity_timeline_screen.dart';
+import 'document_vault_screen.dart';
 import 'expenses_screen.dart';
 import 'food_water_screen.dart';
 import 'med_form_screen.dart';
@@ -147,6 +149,88 @@ class TodayScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const DocumentVaultScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.folder_outlined, size: 17),
+                    label: Text('Vault (${state.documents.length})'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ActivityTimelineScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.timeline_rounded, size: 17),
+                    label: const Text('Timeline'),
+                  ),
+                ),
+              ],
+            ),
+            if (state.monthlyBudget > 0 &&
+                state.currentMonthSpending >= state.monthlyBudget * 0.8) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: state.currentMonthSpending >= state.monthlyBudget
+                    ? AppColors.coralSoft
+                    : AppColors.amberSoft,
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: state.currentMonthSpending >= state.monthlyBudget
+                        ? AppColors.coralAlert
+                        : AppColors.amberWarn,
+                  ),
+                  title: Text(
+                    state.currentMonthSpending >= state.monthlyBudget
+                        ? 'Monthly budget exceeded'
+                        : 'Approaching monthly budget',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    '\$${state.currentMonthSpending.toStringAsFixed(2)} of \$${state.monthlyBudget.toStringAsFixed(2)} this month',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+                  ),
+                ),
+              ),
+            ],
+            if (state.isBackupOverdue) ...[
+              const SizedBox(height: 10),
+              Card(
+                color: cs.secondaryContainer.withValues(alpha: 0.65),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.backup_outlined, color: cs.primary),
+                  title: const Text(
+                    'Local backup reminder',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    state.lastBackupAt == null
+                        ? 'No JSON backup exported yet — save a copy safely.'
+                        : 'Last backup: ${DateFormat('MMM d, y').format(state.lastBackupAt!)}',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => onNavigateTab(4),
+                    child: const Text('Backup'),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Card(
               child: Padding(

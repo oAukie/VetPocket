@@ -9,6 +9,7 @@ import '../models/feeding_log.dart';
 import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
+import '../models/pet_document.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
@@ -17,7 +18,7 @@ import '../models/water_log.dart';
 import '../models/weight_log.dart';
 
 class AppDatabase {
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
   static const String dbName = 'vetpocket.db';
 
   AppDatabase._();
@@ -42,6 +43,7 @@ class AppDatabase {
         await _createV4Tables(db);
         await _createV5Tables(db);
         await _createV6Tables(db);
+        await _createV7Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _createV2Tables(db);
@@ -49,6 +51,7 @@ class AppDatabase {
         if (oldVersion < 4) await _createV4Tables(db);
         if (oldVersion < 5) await _createV5Tables(db);
         if (oldVersion < 6) await _createV6Tables(db);
+        if (oldVersion < 7) await _createV7Tables(db);
       },
     );
     return _db!;
@@ -280,6 +283,32 @@ class AppDatabase {
         summary TEXT NOT NULL DEFAULT '',
         logged_at TEXT NOT NULL,
         notes TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static Future<void> _createV7Tables(Database db) async {
+    try {
+      await db.execute("ALTER TABLE pets ADD COLUMN photo_path TEXT NOT NULL DEFAULT ''");
+    } catch (_) {}
+    try {
+      await db.execute(
+          'ALTER TABLE pets ADD COLUMN notifications_muted INTEGER NOT NULL DEFAULT 0');
+    } catch (_) {}
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pet_documents (
+        id TEXT PRIMARY KEY,
+        pet_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'other',
+        file_path TEXT NOT NULL,
+        file_name TEXT NOT NULL DEFAULT '',
+        mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        file_size_bytes INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        added_at TEXT NOT NULL,
         FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
       )
     ''');
@@ -525,10 +554,32 @@ class AppDatabase {
     await db.delete('care_logs', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---- Pet Documents (v0.3.4-beta) ----
+  Future<List<PetDocument>> getPetDocuments() async {
+    final db = await database;
+    final rows = await db.query('pet_documents', orderBy: 'added_at DESC');
+    return rows.map(PetDocument.fromMap).toList();
+  }
+
+  Future<void> upsertPetDocument(PetDocument doc) async {
+    final db = await database;
+    await db.insert(
+      'pet_documents',
+      doc.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deletePetDocument(String id) async {
+    final db = await database;
+    await db.delete('pet_documents', where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---- Utility ----
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('pet_documents');
       await txn.delete('visit_prep_items');
       await txn.delete('expenses');
       await txn.delete('symptom_logs');

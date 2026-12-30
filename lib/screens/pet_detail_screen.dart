@@ -20,6 +20,8 @@ import '../widgets/handoff_sheet.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/weight_trend_chart.dart';
+import 'activity_timeline_screen.dart';
+import 'document_vault_screen.dart';
 import 'food_water_screen.dart';
 import 'med_form_screen.dart';
 import 'pet_form_screen.dart';
@@ -526,10 +528,31 @@ class PetDetailScreen extends StatelessWidget {
                                           ),
                                           tone: BadgeTone.info,
                                         ),
+                                      if (pet.notificationsMuted)
+                                        const StatusBadge(
+                                          icon: Icons.notifications_off_outlined,
+                                          label: 'Muted',
+                                          tone: BadgeTone.neutral,
+                                        ),
                                     ],
                                   ),
                                 ],
                               ),
+                            ),
+                            IconButton(
+                              tooltip: pet.notificationsMuted
+                                  ? 'Unmute reminders'
+                                  : 'Mute reminders',
+                              icon: Icon(
+                                pet.notificationsMuted
+                                    ? Icons.notifications_off_rounded
+                                    : Icons.notifications_active_outlined,
+                                color: pet.notificationsMuted
+                                    ? cs.onSurfaceVariant
+                                    : cs.primary,
+                              ),
+                              onPressed: () =>
+                                  state.togglePetNotificationsMuted(pet),
                             ),
                           ],
                         ),
@@ -566,6 +589,38 @@ class PetDetailScreen extends StatelessWidget {
                                 ),
                                 icon: const Icon(Icons.badge_outlined, size: 17),
                                 label: const Text('Sitter Card'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        DocumentVaultScreen(petId: pet.id),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.folder_outlined, size: 17),
+                                label: Text(
+                                  'Vault (${state.documentsForPet(pet.id).length})',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ActivityTimelineScreen(petId: pet.id),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.timeline_rounded, size: 17),
+                                label: const Text('Timeline'),
                               ),
                             ),
                           ],

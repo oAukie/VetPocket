@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Today\'s pet care summary: doses, meals, water, and next reminder.</string>
+
+    <string name="shortcut_log_meal_short">Log Meal</string>
+    <string name="shortcut_log_meal_long">Log Meal or Water</string>
+
+    <string name="shortcut_meds_short">Medicines</string>
+    <string name="shortcut_meds_long">Open Medicines</string>
+
+    <string name="shortcut_visits_short">Vet Visits</string>
+    <string name="shortcut_visits_long">Open Vet Visits</string>
+
+    <string name="shortcut_pets_short">My Pets</string>
+    <string name="shortcut_pets_long">Open My Pets</string>
+</resources>

@@ -12,13 +12,16 @@ import '../models/feeding_log.dart';
 import '../models/food_supply.dart';
 import '../models/medication.dart';
 import '../models/pet.dart';
+import '../models/pet_document.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
 import '../models/vet_visit.dart';
 import '../models/visit_prep_item.dart';
 import '../models/water_log.dart';
 import '../models/weight_log.dart';
+import '../services/app_lock_service.dart';
 import '../services/backup_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
@@ -85,6 +88,12 @@ class AppState extends ChangeNotifier {
   static const String _kGithubTokenKey = 'github_update_token_v1';
   static const String _kCustomFeedUrlKey = 'custom_update_feed_url_v1';
   static const String _kLastUpdateCheckKey = 'last_update_check_v1';
+  static const String _kMonthlyBudgetKey = 'monthly_budget_v1';
+  static const String _kBackupReminderDaysKey = 'backup_reminder_days_v1';
+  static const String _kLastBackupAtKey = 'last_backup_at_v1';
+  static const String _kAppLockEnabledKey = 'app_lock_enabled_v1';
+  static const String _kAppLockSaltKey = 'app_lock_salt_v1';
+  static const String _kAppLockHashKey = 'app_lock_hash_v1';
   static const _uuid = Uuid();
 
   final AppDatabase _db = AppDatabase.instance;
@@ -101,6 +110,15 @@ class AppState extends ChangeNotifier {
   bool _remindersEnabled = true;
   int _quietStartHour = 22;
   int _quietEndHour = 7;
+
+  // v0.3.6-beta budget, v0.4.0-beta auto-backup reminders & PIN app lock
+  double _monthlyBudget = 0.0;
+  int _backupReminderDays = 30;
+  DateTime? _lastBackupAt;
+  bool _appLockEnabled = false;
+  String _appLockSalt = '';
+  String _appLockHash = '';
+  bool _isLocked = false;
 
   // Auto-update
   bool _autoCheckUpdates = true;
@@ -126,6 +144,7 @@ class AppState extends ChangeNotifier {
   List<FoodSupply> _foodSupplies = [];
   List<FeedingGoal> _feedingGoals = [];
   List<CareLog> _careLogs = [];
+  List<PetDocument> _documents = [];
 
   // Getters
   bool get isInitialized => _isInitialized;
@@ -138,6 +157,18 @@ class AppState extends ChangeNotifier {
   bool get remindersEnabled => _remindersEnabled;
   int get quietStartHour => _quietStartHour;
   int get quietEndHour => _quietEndHour;
+
+  double get monthlyBudget => _monthlyBudget;
+  int get backupReminderDays => _backupReminderDays;
+  DateTime? get lastBackupAt => _lastBackupAt;
+  bool get appLockEnabled => _appLockEnabled;
+  bool get isLocked => _isLocked;
+
+  bool get isBackupOverdue {
+    if (_backupReminderDays <= 0 || _pets.isEmpty) return false;
+    if (_lastBackupAt == null) return true;
+    return DateTime.now().difference(_lastBackupAt!).inDays >= _backupReminderDays;
+  }
 
   bool get autoCheckUpdates => _autoCheckUpdates;
   bool get includePreReleases => _includePreReleases;
@@ -165,6 +196,7 @@ class AppState extends ChangeNotifier {
   List<FoodSupply> get foodSupplies => List.unmodifiable(_foodSupplies);
   List<FeedingGoal> get feedingGoals => List.unmodifiable(_feedingGoals);
   List<CareLog> get careLogs => List.unmodifiable(_careLogs);
+  List<PetDocument> get documents => List.unmodifiable(_documents);
 
   String get todayKey => DoseLog.formatDateKey(DateTime.now());
 
@@ -207,16 +239,76 @@ class AppState extends ChangeNotifier {
     _remindersEnabled = prefs.getBool(_kRemindersEnabledKey) ?? true;
     _quietStartHour = prefs.getInt(_kQuietStartHourKey) ?? 22;
     _quietEndHour = prefs.getInt(_kQuietEndHourKey) ?? 7;
+    _monthlyBudget = prefs.getDouble(_kMonthlyBudgetKey) ?? 0.0;
+    _backupReminderDays = prefs.getInt(_kBackupReminderDaysKey) ?? 30;
+    final lastBackupIso = prefs.getString(_kLastBackupAtKey);
+    _lastBackupAt = lastBackupIso != null ? DateTime.tryParse(lastBackupIso) : null;
+    _appLockEnabled = prefs.getBool(_kAppLockEnabledKey) ?? false;
+    _appLockSalt = prefs.getString(_kAppLockSaltKey) ?? '';
+    _appLockHash = prefs.getString(_kAppLockHashKey) ?? '';
+    _isLocked = _appLockEnabled && _appLockSalt.isNotEmpty && _appLockHash.isNotEmpty;
     _autoCheckUpdates = prefs.getBool(_kAutoCheckUpdatesKey) ?? true;
     _includePreReleases = prefs.getBool(_kIncludePreReleasesKey) ?? true;
     _githubUpdateToken = prefs.getString(_kGithubTokenKey) ?? '';
     _customUpdateFeedUrl = prefs.getString(_kCustomFeedUrlKey) ?? '';
     final lastIso = prefs.getString(_kLastUpdateCheckKey);
     _lastUpdateCheck = lastIso != null ? DateTime.tryParse(lastIso) : null;
+    _notifications.setActionHandler(_handleNotificationAction);
     await reloadAll();
     await _notifications.initialize();
     _isInitialized = true;
     notifyListeners();
+  }
+
+  Future<void> _handleNotificationAction({
+    required String actionId,
+    required String payload,
+  }) async {
+    final parts = payload.split('|');
+    if (parts.isEmpty) return;
+    if (actionId == NotificationService.actionSnooze30) {
+      await _notifications.scheduleSnooze(
+        title: 'VetPocket Snoozed Reminder',
+        body: 'Time to check on your pet!',
+        payload: payload,
+      );
+      return;
+    }
+    if (actionId == NotificationService.actionMarkGiven &&
+        parts.first == 'dose' &&
+        parts.length >= 4) {
+      final medId = parts[1];
+      final slot = parts[3];
+      for (final item in todaySchedule) {
+        if (item.medication.id == medId &&
+            item.scheduledSlot == slot &&
+            !item.isGiven) {
+          await toggleDoseGiven(item, note: 'Marked from notification');
+          break;
+        }
+      }
+      return;
+    }
+    if (actionId == NotificationService.actionMarkFed &&
+        parts.first == 'meal' &&
+        parts.length >= 2) {
+      final petId = parts[1];
+      final last = lastFeedingForPet(petId);
+      if (last != null) {
+        await repeatLastMeal(petId);
+      } else {
+        await saveFeedingLog(FeedingLog(
+          id: '',
+          petId: petId,
+          mealType: MealType.other,
+          foodName: 'Meal',
+          amount: 1,
+          unit: 'serving',
+          fedAt: DateTime.now(),
+          notes: 'Marked from notification',
+        ));
+      }
+    }
   }
 
   Future<void> _syncNotificationsSafe() async {
@@ -229,6 +321,31 @@ class AppState extends ChangeNotifier {
         medications: _medications,
         visits: _vetVisits,
         feedingGoals: _feedingGoals,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _syncWidgetSafe() async {
+    try {
+      final schedule = todaySchedule;
+      final given = schedule.where((i) => i.isGiven).length;
+      final pending = schedule.where((i) => !i.isGiven).toList();
+      final nextItem = pending.isNotEmpty
+          ? 'Next: ${pending.first.scheduledSlot} ${pending.first.pet.name} — ${pending.first.medication.name}'
+          : (upcomingVisits.isNotEmpty
+              ? 'Visit: ${upcomingVisits.first.reason.isEmpty ? "Vet Visit" : upcomingVisits.first.reason}'
+              : 'All caught up!');
+      final now = DateTime.now();
+      final hh = now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
+      final mm = now.minute.toString().padLeft(2, '0');
+      final ampm = now.hour >= 12 ? 'PM' : 'AM';
+      await HomeWidgetService.updateSummary(
+        title: _ownerName.isNotEmpty ? "$_ownerName's VetPocket" : 'VetPocket Today',
+        dosesSummary: '$given/${schedule.length} doses',
+        mealsSummary:
+            '${todayFeedings.length} meals • ${todayWaterRefills.length} water',
+        nextItem: nextItem,
+        updatedAt: 'Updated $hh:$mm $ampm',
       );
     } catch (_) {}
   }
@@ -248,7 +365,9 @@ class AppState extends ChangeNotifier {
     _foodSupplies = await _db.getFoodSupplies();
     _feedingGoals = await _db.getFeedingGoals();
     _careLogs = await _db.getCareLogs();
+    _documents = await _db.getPetDocuments();
     notifyListeners();
+    await _syncWidgetSafe();
   }
 
   // ---- Preferences ----
@@ -1116,9 +1235,109 @@ class AppState extends ChangeNotifier {
     await reloadAll();
   }
 
-  // ---- Backup & Restore (v0.3.0 formatVersion 3) ----
+  // ---- Per-Pet Mute Toggle (v0.3.3-beta) ----
+  Future<void> togglePetNotificationsMuted(Pet pet) async {
+    await _db.upsertPet(pet.copyWith(notificationsMuted: !pet.notificationsMuted));
+    await reloadAll();
+    await _syncNotificationsSafe();
+  }
+
+  // ---- Offline Document Vault (v0.3.4-beta) ----
+  List<PetDocument> documentsForPet(String petId) =>
+      _documents.where((d) => d.petId == petId).toList();
+
+  Future<PetDocument> saveDocument(PetDocument doc) async {
+    final toSave = doc.id.isEmpty ? doc.copyWith(id: _uuid.v4()) : doc;
+    await _db.upsertPetDocument(toSave);
+    await reloadAll();
+    return toSave;
+  }
+
+  Future<void> deleteDocument(String id) async {
+    await _db.deletePetDocument(id);
+    await reloadAll();
+  }
+
+  // ---- Monthly Budget & Spending (v0.3.6-beta) ----
+  double get currentMonthSpending {
+    final now = DateTime.now();
+    return combinedExpenses
+        .where((e) => e.date.year == now.year && e.date.month == now.month)
+        .fold(0.0, (sum, e) => sum + e.amount);
+  }
+
+  Future<void> setMonthlyBudget(double amount) async {
+    _monthlyBudget = amount < 0 ? 0.0 : amount;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_kMonthlyBudgetKey, _monthlyBudget);
+    notifyListeners();
+  }
+
+  // ---- Auto-Backup Reminders (v0.4.0-beta) ----
+  Future<void> setBackupReminderDays(int days) async {
+    _backupReminderDays = days < 0 ? 0 : days;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kBackupReminderDaysKey, _backupReminderDays);
+    notifyListeners();
+  }
+
+  Future<void> markBackupCompleted() async {
+    _lastBackupAt = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kLastBackupAtKey, _lastBackupAt!.toIso8601String());
+    notifyListeners();
+  }
+
+  // ---- Offline PIN App Lock (v0.4.0-beta) ----
+  Future<void> enableAppLock(String pin) async {
+    final salt = AppLockService.generateSalt();
+    final hash = AppLockService.hashPin(pin, salt);
+    _appLockSalt = salt;
+    _appLockHash = hash;
+    _appLockEnabled = true;
+    _isLocked = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kAppLockSaltKey, salt);
+    await prefs.setString(_kAppLockHashKey, hash);
+    await prefs.setBool(_kAppLockEnabledKey, true);
+    notifyListeners();
+  }
+
+  Future<void> disableAppLock() async {
+    _appLockEnabled = false;
+    _appLockSalt = '';
+    _appLockHash = '';
+    _isLocked = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAppLockEnabledKey, false);
+    await prefs.remove(_kAppLockSaltKey);
+    await prefs.remove(_kAppLockHashKey);
+    notifyListeners();
+  }
+
+  bool verifyAndUnlock(String pin) {
+    final ok = AppLockService.verifyPin(
+      pin: pin,
+      salt: _appLockSalt,
+      expectedHash: _appLockHash,
+    );
+    if (ok && _isLocked) {
+      _isLocked = false;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  void lockNow() {
+    if (_appLockEnabled && !_isLocked) {
+      _isLocked = true;
+      notifyListeners();
+    }
+  }
+
+  // ---- Backup & Restore (v0.4.0-beta formatVersion 4) ----
   BackupBundle buildBackupBundle() => BackupBundle(
-        formatVersion: 3,
+        formatVersion: 4,
         appVersion: AppConstants.appVersion,
         exportedAt: DateTime.now(),
         ownerName: _ownerName,
@@ -1137,6 +1356,7 @@ class AppState extends ChangeNotifier {
         foodSupplies: _foodSupplies,
         feedingGoals: _feedingGoals,
         careLogs: _careLogs,
+        documents: _documents,
       );
 
   Future<void> restoreFromBackup(
@@ -1187,6 +1407,9 @@ class AppState extends ChangeNotifier {
     }
     for (final c in bundle.careLogs) {
       await _db.upsertCareLog(c);
+    }
+    for (final d in bundle.documents) {
+      await _db.upsertPetDocument(d);
     }
     if (bundle.ownerName.isNotEmpty) {
       await setOwnerProfile(name: bundle.ownerName, usePounds: bundle.usePounds);

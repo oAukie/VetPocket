@@ -1,5 +1,10 @@
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../models/pet.dart';
@@ -31,6 +36,8 @@ class _PetFormScreenState extends State<PetFormScreen> {
 
   late PetSpecies _species;
   late int _colorValue;
+  late String _photoPath;
+  late bool _notificationsMuted;
   DateTime? _birthDate;
   bool _saving = false;
 
@@ -56,7 +63,36 @@ class _PetFormScreenState extends State<PetFormScreen> {
     _notesCtrl = TextEditingController(text: e?.notes ?? '');
     _species = e?.species ?? PetSpecies.dog;
     _colorValue = e?.colorValue ?? AppColors.petTagColors.first.toARGB32();
+    _photoPath = e?.photoPath ?? '';
+    _notificationsMuted = e?.notificationsMuted ?? false;
     _birthDate = e?.birthDate;
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final docs = await getApplicationDocumentsDirectory();
+      final photosDir = Directory(p.join(docs.path, 'pet_photos'));
+      if (!await photosDir.exists()) {
+        await photosDir.create(recursive: true);
+      }
+      final ext = p.extension(picked.path).isEmpty ? '.jpg' : p.extension(picked.path);
+      final dest = p.join(photosDir.path, 'pet_${DateTime.now().millisecondsSinceEpoch}$ext');
+      await File(picked.path).copy(dest);
+      if (mounted) setState(() => _photoPath = dest);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick photo: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -120,6 +156,8 @@ class _PetFormScreenState extends State<PetFormScreen> {
       emergencyVetPhone: _erPhoneCtrl.text.trim(),
       notes: _notesCtrl.text.trim(),
       colorValue: _colorValue,
+      photoPath: _photoPath,
+      notificationsMuted: _notificationsMuted,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
     );
 
@@ -157,6 +195,7 @@ class _PetFormScreenState extends State<PetFormScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final hasPhoto = _photoPath.isNotEmpty && File(_photoPath).existsSync();
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit Pet' : 'Add Pet'),
@@ -174,6 +213,53 @@ class _PetFormScreenState extends State<PetFormScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
           children: [
+            Center(
+              child: Column(
+                children: [
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: Color(_colorValue).withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: Color(_colorValue).withValues(alpha: 0.5),
+                        width: 2,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    alignment: Alignment.center,
+                    child: hasPhoto
+                        ? Image.file(File(_photoPath), width: 88, height: 88, fit: BoxFit.cover)
+                        : Text(_species.emoji, style: const TextStyle(fontSize: 42)),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _pickPhoto(ImageSource.camera),
+                        icon: const Icon(Icons.photo_camera_outlined, size: 17),
+                        label: const Text('Camera'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _pickPhoto(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined, size: 17),
+                        label: const Text('Gallery'),
+                      ),
+                      if (_photoPath.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () => setState(() => _photoPath = ''),
+                          icon: const Icon(Icons.close_rounded, size: 17),
+                          label: const Text('Remove'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             Text('Species', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 8),
             Wrap(
@@ -214,6 +300,14 @@ class _PetFormScreenState extends State<PetFormScreen> {
                   ),
                 );
               }).toList(),
+            ),
+            const SizedBox(height: 10),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _notificationsMuted,
+              onChanged: (v) => setState(() => _notificationsMuted = v),
+              title: const Text('Mute reminders for this pet'),
+              subtitle: const Text('Skips dose, meal & vet visit notifications for this pet'),
             ),
             const SizedBox(height: 18),
             TextFormField(

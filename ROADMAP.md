@@ -21,11 +21,11 @@
 - [x] **v0.3.0-beta** — Major Beta Update: Custom VetPocket Android Launcher Icon, Nutrition & Care PDF Summary, Expanded Pet Sitter Meal/Care Card, `formatVersion 3` JSON backups & clearer Private-Repo Auto-Update setup helper
 - [x] **v0.3.1-beta** — Permanent release signing for seamless in-place APK updates, clean Update Dialog release notes & public-repo banner cleanup
 
-## Proposed Next Cycle (`v0.3.2-beta` → `v0.4.0-beta` — awaiting approval)
-- [ ] **v0.3.2-beta** — Real Pet Photos & Avatars (camera/gallery, emoji fallback)
-- [ ] **v0.3.3-beta** — Notification Quick Actions (`Mark Given`, `Snooze 30m`, `Mark Fed`) & per-pet mute toggles
-- [ ] **v0.3.4-beta** — Offline Document Vault (PDF/image attachments for labs, vaccines, receipts)
-- [ ] **v0.3.5-beta** — Android Home Screen Widget & Long-Press App Shortcuts
-- [ ] **v0.3.6-beta** — Monthly Expense Charts, Budget Alerts & CSV Export
-- [ ] **v0.4.0-beta** — Major Beta Update: Unified Pet Activity Timeline, Auto-Backup Reminders, Biometric/PIN App Lock & CI Node 24 action upgrades
+## v0.3.x-beta → v0.4.0-beta
+- [x] **v0.3.2-beta** — Real Pet Photos & Avatars (camera/gallery, stored offline, emoji fallback)
+- [x] **v0.3.3-beta** — Notification Quick Actions (`Mark Given`, `Snooze 30m`, `Mark Fed`) & per-pet mute toggles
+- [x] **v0.3.4-beta** — Offline Document Vault (PDF/image attachments for labs, vaccines, prescriptions, receipts)
+- [x] **v0.3.5-beta** — Android Home Screen Widget & Long-Press App Shortcuts
+- [x] **v0.3.6-beta** — Monthly Expense Charts, Budget Alerts & CSV Export
+- [x] **v0.4.0-beta** — Major Beta Update: Unified Pet Activity Timeline, Auto-Backup Reminders, Offline PIN App Lock, `formatVersion 4` backups, SQLite `v7` & CI Node 24 action upgrades
 

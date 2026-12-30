@@ -2,6 +2,14 @@
 
 > **Status:** VetPocket is currently in **Beta**. All releases remain `-beta` pre-releases until a full release is explicitly declared.
 
+## 0.4.0-beta (build 21) — Major Beta Update (Includes v0.3.2-beta–v0.3.6-beta)
+- **v0.3.2-beta** — Added **Real Pet Photos & Avatars** (camera/gallery picker stored offline in app documents, with seamless species emoji fallback across `PetAvatar` and `PetFormScreen`).
+- **v0.3.3-beta** — Added **Notification Quick Actions** (`Mark Given`, `Snooze 30m`, `Mark Fed`) on Android dose & meal notifications plus **per-pet mute reminder toggles**.
+- **v0.3.4-beta** — Added **Offline Document Vault** (`DocumentVaultScreen`, `PetDocument`, SQLite `v7`) for storing lab PDFs, vaccine records, prescriptions, X-rays, and receipts locally with preview, share, and delete.
+- **v0.3.5-beta** — Added **Android Home Screen Widget** (`VetPocketWidgetProvider`: today's doses, meals/water, next due item) and 4 **Long-Press App Shortcuts** (`Log Meal`, `Medicines`, `Vet Visits`, `My Pets`).
+- **v0.3.6-beta** — Added **Monthly Expense Bar Chart**, configurable **Monthly Budget with 80%/100% alert banners**, and **CSV Expense Export** (`ExpenseExportService`).
+- **v0.4.0-beta** — Added **Unified Pet Activity Timeline** (all 9 record types merged chronologically with filters), **Auto-Backup Reminders** (7/14/30-day cadence + Today/Settings badges), **Offline PIN App Lock** (salted SHA-256 via `crypto`), **`formatVersion 4` JSON backups** (backward-compatible with v1–v3), and upgraded CI actions to Node 24 (`actions/checkout@v7`, `actions/upload-artifact@v7`).
+
 ## 0.3.1-beta (build 15) — Permanent Release Signing Fix
 - Fixed **"App not installed"** error during in-place APK auto-updates by switching CI releases from ephemeral random debug keys to a **permanent VetPocket release keystore** stored securely in GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
 - Note: Upgrading *from* an older debug-signed build (`v0.2.1-beta` or `v0.3.0-beta`) to `v0.3.1-beta` requires a **one-time uninstall** (export a JSON backup first, uninstall old app, install `v0.3.1-beta`, then restore your backup). **Every update after `v0.3.1-beta` will update smoothly in-place with zero data loss!**
