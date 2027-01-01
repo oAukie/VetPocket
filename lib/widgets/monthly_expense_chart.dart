@@ -131,19 +131,28 @@ class MonthlyExpenseChart extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(
-                  'Monthly Trend',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                Expanded(
+                  child: Text(
+                    'Monthly Trend',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
                 ),
-                const Spacer(),
-                Text(
-                  'Last ${buckets.length} mo • \$${windowTotal.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurfaceVariant,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Last ${buckets.length} mo • \$${windowTotal.toStringAsFixed(2)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],

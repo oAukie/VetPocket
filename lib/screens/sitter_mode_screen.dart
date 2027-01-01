@@ -519,13 +519,15 @@ class _PetSitterSection extends StatelessWidget {
                   children: [
                     Icon(Icons.warning_amber_rounded, color: alertFg, size: 22),
                     const SizedBox(width: 8),
-                    Text(
-                      'ALLERGIES & DO NOT GIVE',
-                      style: TextStyle(
-                        color: alertFg,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
+                    Expanded(
+                      child: Text(
+                        'ALLERGIES & DO NOT GIVE',
+                        style: TextStyle(
+                          color: alertFg,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
                       ),
                     ),
                   ],
@@ -965,12 +967,14 @@ class _SectionLabel extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: cs.primary),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: Theme.of(context)
-              .textTheme
-              .titleSmall
-              ?.copyWith(fontWeight: FontWeight.w800),
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
         ),
       ],
     );

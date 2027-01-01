@@ -859,11 +859,15 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    Text(
-                                      'Daily Goal (${state.petById(goal.petId)?.name ?? 'Pet'})',
-                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    Expanded(
+                                      child: Text(
+                                        'Daily Goal (${state.petById(goal.petId)?.name ?? 'Pet'})',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontWeight: FontWeight.w700),
+                                      ),
                                     ),
-                                    const Spacer(),
+                                    const SizedBox(width: 8),
                                     Text(
                                       '${state.todayFoodAmountForPet(goal.petId, goal.dailyFoodUnit).toStringAsFixed(1)} / ${goal.dailyFoodAmount} ${goal.dailyFoodUnit}',
                                       style: TextStyle(
@@ -902,7 +906,10 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                 initialPetId: _petFilterId,
                               ),
                               icon: const Icon(Icons.add_rounded),
-                              label: const Text('Log Feeding'),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Log Feeding', maxLines: 1),
+                              ),
                             ),
                           ),
                           if (state.pets.isNotEmpty &&
@@ -1016,11 +1023,15 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Text(
-                                      'Daily Water Refill Goal',
-                                      style: TextStyle(fontWeight: FontWeight.w700),
+                                    const Expanded(
+                                      child: Text(
+                                        'Daily Water Refill Goal',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontWeight: FontWeight.w700),
+                                      ),
                                     ),
-                                    const Spacer(),
+                                    const SizedBox(width: 8),
                                     Text(
                                       '${state.todayWaterCountForPet(goal.petId)} / ${goal.dailyWaterRefills} refills',
                                       style: TextStyle(

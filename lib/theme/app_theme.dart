@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 class AppConstants {
   static const String appName = 'VetPocket';
-  static const String appVersion = '0.7.0-beta';
-  static const int buildNumber = 39;
+  static const String appVersion = '0.8.0-beta';
+  static const int buildNumber = 45;
   static const String githubRepo = 'oAukie/VetPocket';
 }
 

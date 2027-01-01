@@ -19,40 +19,34 @@ class _HighlightItem {
 
 const List<_HighlightItem> _betaHighlights = [
   _HighlightItem(
-    icon: Icons.bolt_rounded,
-    title: 'Faster taps & O(1) lookups',
+    icon: Icons.auto_awesome_rounded,
+    title: 'Shared theme-aware StatusBanner',
     subtitle:
-        'Targeted single-table SQLite reloads, O(1) lookup maps, and memoized health alerts make every log feel instant.',
-  ),
-  _HighlightItem(
-    icon: Icons.image_outlined,
-    title: 'Smooth photos & thumbnails',
-    subtitle:
-        'Cached file checks and DPR-scaled decoding keep pet photos, symptom pics, and vault thumbnails buttery smooth.',
-  ),
-  _HighlightItem(
-    icon: Icons.security_rounded,
-    title: 'Atomic restores & DB hardening',
-    subtitle:
-        'Single-transaction backup restores, startup openDatabase race fix, and off-main-thread JSON backup codecs.',
-  ),
-  _HighlightItem(
-    icon: Icons.cleaning_services_outlined,
-    title: 'Storage Health & DB Optimize',
-    subtitle:
-        'Scan and clean unused local media files and run SQLite VACUUM compaction right from Settings.',
+        'Consistent, accessible alert banners across dark and light themes for safety checks, dosage alerts, and tips.',
   ),
   _HighlightItem(
     icon: Icons.pets_rounded,
-    title: 'Species-smart care presets',
+    title: 'Full species-smart experience',
     subtitle:
-        'One-tap preset chips tailored to dogs, cats, birds, reptiles, small pets, fish, and horses when adding tasks.',
+        'Species-tailored symptom watch-outs, pet care tips on every profile, and smart default feeding units.',
   ),
   _HighlightItem(
-    icon: Icons.dark_mode_outlined,
-    title: 'Dark-mode & narrow-phone polish',
+    icon: Icons.accessibility_new_rounded,
+    title: 'Large-font & narrow-phone polish',
     subtitle:
-        'Fixed contrast across alert banners, heatmaps, and FAB spinners plus 360px overflow fixes verified by 69 tests.',
+        'Fixed overflows across StatusBadge, Visits, Expenses, Charts, Sitter Mode, Food/Water, and Pet Detail.',
+  ),
+  _HighlightItem(
+    icon: Icons.view_module_outlined,
+    title: 'Modular Today widgets',
+    subtitle:
+        'Extracted Today cards into reusable components for cleaner maintenance and faster iteration.',
+  ),
+  _HighlightItem(
+    icon: Icons.verified_outlined,
+    title: '89/89 populated & tab smoke tests',
+    subtitle:
+        'Verified 15 screens with real multi-pet data, every Food/Water & Pet Detail tab, and 1.3× font scaling.',
   ),
 ];
 

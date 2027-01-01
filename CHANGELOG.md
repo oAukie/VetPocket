@@ -2,6 +2,13 @@
 
 > **Status:** VetPocket is currently in **Beta**. All releases remain `-beta` pre-releases until a full release is explicitly declared.
 
+## 0.8.0-beta (build 45) — Major Beta Update (Includes v0.7.1-beta–v0.7.4-beta)
+- **v0.7.1-beta** — Created shared theme-aware `StatusBanner` widget and refactored duplicated light/dark alert containers across `MedFormScreen`, `PetDetailScreen`, and `SettingsScreen`.
+- **v0.7.2-beta** — Extracted `TodaySpeedDial`, `AdherenceHeroCard`, `QuickActionChip`, `TodayDoseTile`, and `NextVisitCard` from `TodayScreen` into `lib/widgets/today_widgets.dart` (`today_screen.dart` reduced from 1,503 to 1,000 lines).
+- **v0.7.3-beta** — Completed `SpeciesPresets` integration across the app: species-tailored symptom watch-outs + care tip banner on `PetDetailScreen` and species-default feeding units in `showFeedingGoalDialog`.
+- **v0.7.4-beta** — Fixed populated narrow-phone (`360×720`) and large-font layout overflows across `StatusBadge`, `VisitsScreen`, `ExpensesScreen`, `MonthlyExpenseChart`, `SitterModeScreen`, `FoodWaterScreen` (Food & Water tabs), `PetDetailScreen` (Health & Food tabs), and `WeightTrendChart`.
+- **v0.8.0-beta** — Added `AppState.seedForTest(...)` and `test/v080_populated_smoke_test.dart` covering 15 populated multi-pet screens in dark mode, all 4 `FoodWaterScreen` tabs, all 5 `PetDetailScreen` tabs, `1.3×` accessibility font scaling on `TodayScreen`, and O(1) lookup/memoization identity tests (**89/89 tests passing**).
+
 ## 0.7.0-beta (build 39) — Major Beta Update (Includes v0.6.1-beta–v0.6.5-beta)
 - **v0.6.1-beta** — Replaced remaining single-row `reloadAll()` calls across `AppState` with targeted table-scoped SQLite reloads, and fixed `deleteWeightLog` to re-sync `pet.weightKg` to the new latest entry (or clear it when none remain).
 - **v0.6.2-beta** — Added O(1) lookup maps (`_petMap`, `_medMap`, `_feedingGoalMap`, `_foodSupplyMap`), memoized `allDosageAlerts`, `allNutritionAlerts` (hour-bucketed), and `overdueVaccinations`, and eliminated synchronous `File.existsSync()` calls in `build()` via `PetAvatar.fileExistsCached` with DPR-scaled decoding and aspect-ratio preservation.

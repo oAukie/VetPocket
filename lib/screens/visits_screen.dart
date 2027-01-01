@@ -224,30 +224,35 @@ class _VisitsScreenState extends State<VisitsScreen> {
                                   ),
                                 ],
                                 const SizedBox(height: 6),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    TextButton.icon(
-                                      onPressed: () => Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => VisitPrepScreen(visitId: visit.id),
-                                        ),
-                                      ),
-                                      icon: const Icon(Icons.fact_check_outlined, size: 17),
-                                      label: Text(
-                                        prepCount > 0 ? 'Prep ($prepCount)' : 'Prep Checklist',
-                                      ),
-                                    ),
-                                    if (visit.isUpcoming)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.end,
+                                    spacing: 4,
+                                    runSpacing: 2,
+                                    children: [
                                       TextButton.icon(
-                                        onPressed: () => state.updateVisitStatus(
-                                          visit,
-                                          VetVisitStatus.completed,
+                                        onPressed: () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => VisitPrepScreen(visitId: visit.id),
+                                          ),
                                         ),
-                                        icon: const Icon(Icons.check_rounded, size: 17),
-                                        label: const Text('Complete'),
+                                        icon: const Icon(Icons.fact_check_outlined, size: 17),
+                                        label: Text(
+                                          prepCount > 0 ? 'Prep ($prepCount)' : 'Prep Checklist',
+                                        ),
                                       ),
-                                  ],
+                                      if (visit.isUpcoming)
+                                        TextButton.icon(
+                                          onPressed: () => state.updateVisitStatus(
+                                            visit,
+                                            VetVisitStatus.completed,
+                                          ),
+                                          icon: const Icon(Icons.check_rounded, size: 17),
+                                          label: const Text('Complete'),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

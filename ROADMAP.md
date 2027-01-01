@@ -61,3 +61,11 @@
 - [x] **v0.6.4-beta** — Off-main-thread `compute()` JSON backup encode/decode, SQLite `VACUUM` compaction, and **Storage Health & Optimize** dialog in Settings (`StorageHealthService`)
 - [x] **v0.6.5-beta** — Species-smart quick-add care task presets (`SpeciesPresets` for all 8 species) + fixed `139px` `360×720` overflow on `TodayScreen`
 - [x] **v0.7.0-beta** — Major Beta Update: Full light/dark `360×720` widget smoke test suite across 15 screens & 3 shared modals (**69/69 tests passing**, `flutter analyze` 0 issues)
+
+## v0.7.x-beta → v0.8.0-beta
+- [x] **v0.7.1-beta** — Shared theme-aware `StatusBanner` widget unifying dark/light alert banners across `MedFormScreen`, `PetDetailScreen`, and `SettingsScreen`
+- [x] **v0.7.2-beta** — Modularized `TodayScreen` by extracting `TodaySpeedDial`, `AdherenceHeroCard`, `QuickActionChip`, `TodayDoseTile`, and `NextVisitCard` into `lib/widgets/today_widgets.dart` (-503 lines)
+- [x] **v0.7.3-beta** — Completed `SpeciesPresets` integration: species symptom watch-outs + care tip banner in `PetDetailScreen`, and species-default feeding units in `showFeedingGoalDialog`
+- [x] **v0.7.4-beta** — Fixed narrow-phone (`360×720`) & large-font overflows caught by populated tests across `StatusBadge`, `VisitsScreen`, `ExpensesScreen`, `MonthlyExpenseChart`, `SitterModeScreen`, `FoodWaterScreen`, `PetDetailScreen`, and `WeightTrendChart`
+- [x] **v0.8.0-beta** — Major Beta Update: Populated multi-pet dark-mode suite, full tab traversal (`FoodWaterScreen` 4 tabs, `PetDetailScreen` 5 tabs), `1.3×` accessibility font scaling test, and O(1) lookup/memoization unit tests (**89/89 tests passing**, `flutter analyze` 0 issues)
+

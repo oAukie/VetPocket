@@ -2156,4 +2156,53 @@ class AppState extends ChangeNotifier {
     final after = await _db.getDatabaseFileSizeBytes();
     return before > after ? (before - after) : 0;
   }
+
+  /// Populates in-memory collections for widget and unit tests without touching SQLite.
+  @visibleForTesting
+  void seedForTest({
+    String ownerName = '',
+    double monthlyBudget = 0,
+    List<Pet> pets = const [],
+    List<Medication> medications = const [],
+    List<DoseLog> doseLogs = const [],
+    List<VetVisit> vetVisits = const [],
+    List<Vaccination> vaccinations = const [],
+    List<WeightLog> weightLogs = const [],
+    List<SymptomLog> symptomLogs = const [],
+    List<VisitPrepItem> visitPrepItems = const [],
+    List<ExpenseEntry> expenses = const [],
+    List<FeedingLog> feedingLogs = const [],
+    List<WaterLog> waterLogs = const [],
+    List<FoodSupply> foodSupplies = const [],
+    List<FeedingGoal> feedingGoals = const [],
+    List<CareLog> careLogs = const [],
+    List<PetDocument> documents = const [],
+    List<VetContact> vetContacts = const [],
+    List<CareTask> careTasks = const [],
+    List<RoutineBundle> routineBundles = const [],
+  }) {
+    _ownerName = ownerName;
+    _monthlyBudget = monthlyBudget;
+    _pets = List<Pet>.from(pets);
+    _medications = List<Medication>.from(medications);
+    _doseLogs = List<DoseLog>.from(doseLogs);
+    _vetVisits = List<VetVisit>.from(vetVisits);
+    _vaccinations = List<Vaccination>.from(vaccinations);
+    _weightLogs = List<WeightLog>.from(weightLogs);
+    _symptomLogs = List<SymptomLog>.from(symptomLogs);
+    _visitPrepItems = List<VisitPrepItem>.from(visitPrepItems);
+    _expenses = List<ExpenseEntry>.from(expenses);
+    _feedingLogs = List<FeedingLog>.from(feedingLogs);
+    _waterLogs = List<WaterLog>.from(waterLogs);
+    _foodSupplies = List<FoodSupply>.from(foodSupplies);
+    _feedingGoals = List<FeedingGoal>.from(feedingGoals);
+    _careLogs = List<CareLog>.from(careLogs);
+    _documents = List<PetDocument>.from(documents);
+    _vetContacts = List<VetContact>.from(vetContacts);
+    _careTasks = List<CareTask>.from(careTasks);
+    _routineBundles = List<RoutineBundle>.from(routineBundles);
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
+  }
 }

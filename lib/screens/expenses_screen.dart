@@ -219,27 +219,34 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           children: [
             Row(
               children: [
-                Text(
-                  '$monthLabel Budget',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '$monthLabel Budget',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                      if (isOver)
+                        const StatusBadge(
+                          label: 'Over Budget',
+                          icon: Icons.error_outline_rounded,
+                          tone: BadgeTone.danger,
+                        )
+                      else if (isWarn)
+                        StatusBadge(
+                          label: '$percent% Used',
+                          icon: Icons.warning_amber_rounded,
+                          tone: BadgeTone.warning,
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                if (isOver)
-                  const StatusBadge(
-                    label: 'Over Budget',
-                    icon: Icons.error_outline_rounded,
-                    tone: BadgeTone.danger,
-                  )
-                else if (isWarn)
-                  StatusBadge(
-                    label: '$percent% Used',
-                    icon: Icons.warning_amber_rounded,
-                    tone: BadgeTone.warning,
-                  ),
-                const Spacer(),
                 TextButton(
                   onPressed: _showBudgetDialog,
                   style: TextButton.styleFrom(
@@ -253,29 +260,36 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             ),
             const SizedBox(height: 6),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  '\$${spent.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: isOver
-                        ? coralFg
-                        : (isWarn ? amberFg : cs.onSurface),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '\$${spent.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: isOver
+                              ? coralFg
+                              : (isWarn ? amberFg : cs.onSurface),
+                        ),
+                      ),
+                      Text(
+                        'of \$${budget.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: cs.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  'of \$${budget.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Text(
                   '$percent%',
                   style: TextStyle(

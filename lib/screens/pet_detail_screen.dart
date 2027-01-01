@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../data/species_presets.dart';
 import '../models/pet.dart';
 import '../models/symptom_log.dart';
 import '../models/vaccination.dart';
@@ -19,6 +20,7 @@ import '../widgets/emergency_card_sheet.dart';
 import '../widgets/handoff_sheet.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/status_banner.dart';
 import '../widgets/weight_trend_chart.dart';
 import 'activity_timeline_screen.dart';
 import 'document_vault_screen.dart';
@@ -243,7 +245,10 @@ class PetDetailScreen extends StatelessWidget {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: SymptomLog.presetTags.map((tag) {
+                  children: {
+                    ...SpeciesPresets.forSpecies(pet.species).symptomWatchOuts,
+                    ...SymptomLog.presetTags,
+                  }.map((tag) {
                     final active = selectedTags.contains(tag);
                     return FilterChip(
                       label: Text(tag, style: const TextStyle(fontSize: 12)),
@@ -640,59 +645,20 @@ class PetDetailScreen extends StatelessWidget {
                 ),
                 if (dosageAlerts.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Builder(
-                    builder: (ctx) {
-                      final isDark = Theme.of(ctx).brightness == Brightness.dark;
-                      final titleColor =
-                          isDark ? const Color(0xFFF6BE7D) : const Color(0xFF8C4C0E);
-                      final bodyColor =
-                          isDark ? const Color(0xFFF4D1A6) : const Color(0xFF7D4510);
-                      return Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF3E2D16) : AppColors.amberSoft,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppColors.amberWarn.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.scale_rounded,
-                                  color: AppColors.amberWarn,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Weight-Change Dosage Alert',
-                                  style: TextStyle(
-                                    color: titleColor,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            ...dosageAlerts.map((a) => Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Text(
-                                    '• ${a.message}',
-                                    style: TextStyle(
-                                      color: bodyColor,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                )),
-                          ],
-                        ),
-                      );
-                    },
+                  StatusBanner(
+                    tone: BannerTone.warning,
+                    icon: Icons.scale_rounded,
+                    title: 'Weight-Change Dosage Alert',
+                    bullets: dosageAlerts.map((a) => a.message).toList(),
                   ),
                 ],
+                const SizedBox(height: 12),
+                StatusBanner(
+                  tone: BannerTone.info,
+                  icon: Icons.lightbulb_outline_rounded,
+                  title: '${pet.species.emoji} ${pet.species.label} Care Tip',
+                  message: SpeciesPresets.forSpecies(pet.species).habitatRoutineTip,
+                ),
                 if (pet.hasSafetyFlags) ...[
                   const SizedBox(height: 12),
                   Card(
@@ -821,13 +787,16 @@ class PetDetailScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      'Weight Trend',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                    Expanded(
+                      child: Text(
+                        'Weight Trend',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
                     ),
-                    const Spacer(),
                     TextButton.icon(
                       onPressed: () => _showAddWeightDialog(context, pet),
                       icon: const Icon(Icons.add_rounded, size: 18),
@@ -873,13 +842,16 @@ class PetDetailScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    Text(
-                      'Vaccinations (${vaccines.length})',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                    Expanded(
+                      child: Text(
+                        'Vaccinations (${vaccines.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
                     ),
-                    const Spacer(),
                     TextButton.icon(
                       onPressed: () => _showAddVaccineDialog(context, pet),
                       icon: const Icon(Icons.add_rounded, size: 18),
@@ -947,7 +919,10 @@ class PetDetailScreen extends StatelessWidget {
                           initialPetId: pet.id,
                         ),
                         icon: const Icon(Icons.restaurant_rounded, size: 17),
-                        label: const Text('Log Meal'),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Log Meal', maxLines: 1),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -958,7 +933,10 @@ class PetDetailScreen extends StatelessWidget {
                           initialPetId: pet.id,
                         ),
                         icon: const Icon(Icons.water_drop_rounded, size: 17),
-                        label: const Text('Log Water'),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Log Water', maxLines: 1),
+                        ),
                       ),
                     ),
                   ],
@@ -978,19 +956,24 @@ class PetDetailScreen extends StatelessWidget {
                     label: Text(
                       'Repeat: ${state.lastFeedingForPet(pet.id)!.foodName} '
                       '(${state.lastFeedingForPet(pet.id)!.amountLabel})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Text(
-                      'Pantry Supplies (${supplies.length})',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                    Expanded(
+                      child: Text(
+                        'Pantry Supplies (${supplies.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
                     ),
-                    const Spacer(),
                     TextButton.icon(
                       onPressed: () => showFoodSupplyDialog(
                         context,

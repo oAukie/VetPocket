@@ -7,6 +7,7 @@ import '../models/medication.dart';
 import '../models/pet.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/status_banner.dart';
 
 class MedFormScreen extends StatefulWidget {
   final Medication? existing;
@@ -265,41 +266,11 @@ class _MedFormScreenState extends State<MedFormScreen> {
             ),
             if (safetyMatches.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Builder(
-                builder: (ctx) {
-                  final isDark = Theme.of(ctx).brightness == Brightness.dark;
-                  return Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF3E1F1F) : AppColors.coralSoft,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppColors.coralAlert.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: AppColors.coralAlert,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Safety check for ${selectedPet?.name}: ${safetyMatches.join(', ')}',
-                            style: TextStyle(
-                              color: isDark
-                                  ? const Color(0xFFF6A6A6)
-                                  : const Color(0xFF9C2929),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+              StatusBanner(
+                tone: BannerTone.danger,
+                icon: Icons.warning_amber_rounded,
+                title:
+                    'Safety check for ${selectedPet?.name}: ${safetyMatches.join(', ')}',
               ),
             ],
             const SizedBox(height: 12),

@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/restore_diff_dialog.dart';
 import '../widgets/status_badge.dart';
+import '../widgets/status_banner.dart';
 import '../widgets/today_customize_sheet.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/whats_new_sheet.dart';
@@ -67,6 +68,11 @@ class SettingsScreen extends StatelessWidget {
     ('0.6.4-beta', 'Async isolate backup codecs, SQLite VACUUM & Storage Health tool', true),
     ('0.6.5-beta', 'Species-smart care task presets & 360px narrow-phone layout polish', true),
     ('0.7.0-beta', 'Major beta update: Full light/dark screen smoke suite (69/69 tests)', true),
+    ('0.7.1-beta', 'Shared accessible StatusBanner & unified dark-mode alerts', true),
+    ('0.7.2-beta', 'Modular TodayWidgets extraction (today_screen -500 lines)', true),
+    ('0.7.3-beta', 'Species-smart symptom watch-outs, care tips & default units', true),
+    ('0.7.4-beta', 'Populated multi-pet overflow fixes across 7 screens/widgets', true),
+    ('0.8.0-beta', 'Major beta update: Tab traversal & 1.3x font scale suite (89/89)', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -590,65 +596,20 @@ class SettingsScreen extends StatelessWidget {
                     UpdateCheckStatus.authRequired) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                    child: Builder(
-                      builder: (ctx) {
-                        final isDark = Theme.of(ctx).brightness == Brightness.dark;
-                        final titleColor =
-                            isDark ? const Color(0xFFF6BE7D) : const Color(0xFF8C4C0E);
-                        final bodyColor =
-                            isDark ? const Color(0xFFF4D1A6) : const Color(0xFF7D4510);
-                        return Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF3E2D16) : AppColors.amberSoft,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: AppColors.amberWarn.withValues(alpha: 0.45),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.lock_outline_rounded,
-                                      color: AppColors.amberWarn, size: 18),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Private GitHub Repo Setup',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                      color: titleColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'oAukie/VetPocket is private, so GitHub blocks unauthenticated update checks. Either add a read-only fine-grained token below (Contents: Read-only), or make the repo public for zero-setup auto-updates.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: bodyColor,
-                                  height: 1.35,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  onPressed: () => _showUpdateSourceDialog(context),
-                                  icon: const Icon(Icons.key_rounded, size: 16),
-                                  label: const Text('Set Up Token'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                    child: StatusBanner(
+                      tone: BannerTone.warning,
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Private GitHub Repo Setup',
+                      message:
+                          'oAukie/VetPocket is private, so GitHub blocks unauthenticated update checks. Either add a read-only fine-grained token below (Contents: Read-only), or make the repo public for zero-setup auto-updates.',
+                      trailing: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _showUpdateSourceDialog(context),
+                        icon: const Icon(Icons.key_rounded, size: 16),
+                        label: const Text('Token'),
+                      ),
                     ),
                   ),
                 ],
@@ -1114,7 +1075,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (Beta: 0.1.0-beta → 0.7.0-beta)',
+            'Release Roadmap (Beta: 0.1.0-beta → 0.8.0-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

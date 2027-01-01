@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/species_presets.dart';
 import '../models/care_log.dart';
 import '../models/feeding_goal.dart';
 import '../models/feeding_log.dart';
@@ -23,9 +24,14 @@ Future<void> showFeedingGoalDialog(
   final waterCtrl = TextEditingController(
     text: existing.dailyWaterRefills > 0 ? existing.dailyWaterRefills.toString() : '',
   );
-  String unit = FeedingLog.commonUnits.contains(existing.dailyFoodUnit)
+  final speciesDefaultUnit =
+      pet != null ? SpeciesPresets.forSpecies(pet.species).typicalFeedingUnit : 'cups';
+  String unit = existing.dailyFoodAmount > 0 &&
+          FeedingLog.commonUnits.contains(existing.dailyFoodUnit)
       ? existing.dailyFoodUnit
-      : 'cups';
+      : (FeedingLog.commonUnits.contains(speciesDefaultUnit)
+          ? speciesDefaultUnit
+          : 'cups');
   final times = List<String>.from(existing.mealReminderTimes);
 
   await showDialog<void>(
