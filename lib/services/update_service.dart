@@ -255,13 +255,17 @@ class UpdateService {
               .toList() ??
           const [];
       Map<String, dynamic>? apkAsset;
+      Map<String, dynamic>? fallbackApk;
       for (final a in assets) {
         final name = ((a['name'] as String?) ?? '').toLowerCase();
-        if (name.endsWith('.apk')) {
+        if (!name.endsWith('.apk')) continue;
+        if (name.contains('arm64-v8a')) {
           apkAsset = a;
           break;
         }
+        fallbackApk ??= a;
       }
+      apkAsset ??= fallbackApk;
       if (apkAsset == null) continue;
 
       final info = UpdateInfo(

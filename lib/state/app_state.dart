@@ -138,6 +138,8 @@ class AppState extends ChangeNotifier {
   static const String _kAutoLockSecondsKey = 'auto_lock_seconds_v1';
   static const String _kTodayCardOrderKey = 'today_card_order_v1';
   static const String _kHiddenTodayCardsKey = 'hidden_today_cards_v1';
+  static const String _kCompactDensityKey = 'compact_density_v1';
+  static const String _kLastSeenVersionKey = 'last_seen_version_v1';
   static const _uuid = Uuid();
 
   final AppDatabase _db = AppDatabase.instance;
@@ -150,6 +152,8 @@ class AppState extends ChangeNotifier {
   String _ownerName = '';
   bool _usePounds = true;
   String? _activePetFilterId;
+  bool _compactDensity = false;
+  String _lastSeenVersion = '';
 
   // v0.1.1 reminders
   bool _remindersEnabled = true;
@@ -216,6 +220,17 @@ class AppState extends ChangeNotifier {
   bool get usePounds => _usePounds;
   String get weightUnitLabel => _usePounds ? 'lb' : 'kg';
   String? get activePetFilterId => _activePetFilterId;
+  bool get compactDensity => _compactDensity;
+  String get lastSeenVersion => _lastSeenVersion;
+  bool get shouldShowWhatsNew =>
+      _onboardingComplete && _lastSeenVersion != AppConstants.appVersion;
+
+  Color? get activePetAccentColor {
+    final id = _activePetFilterId;
+    if (id == null) return null;
+    final pet = petById(id);
+    return pet?.color;
+  }
 
   bool get remindersEnabled => _remindersEnabled;
   int get quietStartHour => _quietStartHour;
@@ -346,6 +361,8 @@ class AppState extends ChangeNotifier {
     if (savedHidden != null) {
       _hiddenTodayCards = savedHidden.toSet();
     }
+    _compactDensity = prefs.getBool(_kCompactDensityKey) ?? false;
+    _lastSeenVersion = prefs.getString(_kLastSeenVersionKey) ?? '';
     _autoCheckUpdates = prefs.getBool(_kAutoCheckUpdatesKey) ?? true;
     _includePreReleases = prefs.getBool(_kIncludePreReleasesKey) ?? true;
     _githubUpdateToken = prefs.getString(_kGithubTokenKey) ?? '';
@@ -443,17 +460,37 @@ class AppState extends ChangeNotifier {
       final schedule = todaySchedule;
       final handled = schedule.where((i) => i.isHandled).length;
       final pending = schedule.where((i) => !i.isHandled).toList();
-      final nextItem = pending.isNotEmpty
-          ? 'Next: ${pending.first.scheduledSlot} ${pending.first.pet.name} — ${pending.first.medication.name}'
+      final progressPercent = schedule.isEmpty
+          ? (todayFeedings.isNotEmpty || todayWaterRefills.isNotEmpty ? 100 : 0)
+          : ((handled / schedule.length) * 100).round().clamp(0, 100);
+      final nextDosePart = pending.isNotEmpty
+          ? '${pending.first.scheduledSlot} ${pending.first.pet.name} (${pending.first.medication.name})'
+          : '';
+      String nextMealPart = '';
+      for (final g in _feedingGoals) {
+        if (g.mealReminderTimes.isNotEmpty) {
+          final petName = petById(g.petId)?.name ?? 'Pet';
+          nextMealPart = '$petName meal ${g.mealReminderTimes.first}';
+          break;
+        }
+      }
+      final nextItem = [
+        if (nextDosePart.isNotEmpty) 'Dose: $nextDosePart',
+        if (nextMealPart.isNotEmpty) nextMealPart,
+      ].isNotEmpty
+          ? [
+              if (nextDosePart.isNotEmpty) 'Dose: $nextDosePart',
+              if (nextMealPart.isNotEmpty) nextMealPart,
+            ].join(' • ')
           : (upcomingVisits.isNotEmpty
               ? 'Visit: ${upcomingVisits.first.reason.isEmpty ? "Vet Visit" : upcomingVisits.first.reason}'
               : 'All caught up!');
       final title =
           _ownerName.isNotEmpty ? "$_ownerName's VetPocket" : 'VetPocket Today';
-      final dosesSummary = '$handled/${schedule.length} doses';
+      final dosesSummary = '$handled/${schedule.length} doses • $progressPercent%';
       final mealsSummary =
           '${todayFeedings.length} meals • ${todayWaterRefills.length} water';
-      final fp = '$title|$dosesSummary|$mealsSummary|$nextItem';
+      final fp = '$title|$dosesSummary|$mealsSummary|$nextItem|$progressPercent';
       if (!force && fp == _lastWidgetFingerprint) return;
       _lastWidgetFingerprint = fp;
       final now = DateTime.now();
@@ -466,6 +503,7 @@ class AppState extends ChangeNotifier {
         mealsSummary: mealsSummary,
         nextItem: nextItem,
         updatedAt: 'Updated $hh:$mm $ampm',
+        progressPercent: progressPercent,
       );
     } catch (_) {}
   }
@@ -1817,6 +1855,58 @@ class AppState extends ChangeNotifier {
       upcomingVisitsCount: upcomingVisits.where((v) => match(v.petId)).length,
       dueTasksCount: dueOrOverdueCareTasks.where((t) => match(t.petId)).length,
     );
+  }
+
+  // ---- Density & What's New (v0.5.5-beta / v0.6.0-beta) ----
+  Future<void> setCompactDensity(bool compact) async {
+    if (_compactDensity == compact) return;
+    _compactDensity = compact;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCompactDensityKey, compact);
+    notifyListeners();
+  }
+
+  Future<void> markWhatsNewSeen() async {
+    _lastSeenVersion = AppConstants.appVersion;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kLastSeenVersionKey, _lastSeenVersion);
+    notifyListeners();
+  }
+
+  /// Pure helper computing consecutive days with at least one logged care/dose/meal
+  /// activity ending today (or yesterday if today hasn't started yet).
+  static int computeStreakDays({
+    required Set<String> activeDateKeys,
+    DateTime? nowOverride,
+  }) {
+    if (activeDateKeys.isEmpty) return 0;
+    final now = nowOverride ?? DateTime.now();
+    var cursor = DateTime(now.year, now.month, now.day);
+    if (!activeDateKeys.contains(DoseLog.formatDateKey(cursor))) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    int streak = 0;
+    while (activeDateKeys.contains(DoseLog.formatDateKey(cursor))) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+      if (streak > 3650) break;
+    }
+    return streak;
+  }
+
+  int streakDaysForPet(String? petId) {
+    bool match(String id) => petId == null || id == petId;
+    final keys = <String>{};
+    for (final d in _doseLogs) {
+      if (match(d.petId)) keys.add(d.dateKey);
+    }
+    for (final f in _feedingLogs) {
+      if (match(f.petId)) keys.add(DoseLog.formatDateKey(f.fedAt));
+    }
+    for (final w in _waterLogs) {
+      if (match(w.petId)) keys.add(DoseLog.formatDateKey(w.loggedAt));
+    }
+    return computeStreakDays(activeDateKeys: keys);
   }
 
   // ---- Backup & Restore (v0.5.0-beta formatVersion 5) ----

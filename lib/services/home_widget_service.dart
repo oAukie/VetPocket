@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Bridges today's pet care summary to the native Android home screen widget
-/// and consumes pending Android long-press launcher shortcut actions.
+/// Thin Dart bridge pushing today's summary & progress bar to VetPocketWidgetProvider.
 class HomeWidgetService {
   static const MethodChannel _channel =
       MethodChannel('com.vetpocket.vet_pocket/widget');
@@ -12,17 +11,19 @@ class HomeWidgetService {
     required String mealsSummary,
     required String nextItem,
     required String updatedAt,
+    int progressPercent = 100,
   }) async {
     try {
-      await _channel.invokeMethod<bool>('updateWidget', <String, String>{
+      await _channel.invokeMethod<bool>('updateWidget', {
         'title': title,
         'doses_summary': dosesSummary,
         'meals_summary': mealsSummary,
         'next_item': nextItem,
         'updated_at': updatedAt,
+        'progress_percent': progressPercent.clamp(0, 100),
       });
     } catch (_) {
-      // Safe no-op on non-Android platforms or tests without plugin bindings.
+      // Safely ignored on non-Android platforms and widget tests.
     }
   }
 

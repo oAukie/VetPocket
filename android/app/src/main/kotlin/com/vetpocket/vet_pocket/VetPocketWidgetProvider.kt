@@ -27,6 +27,7 @@ class VetPocketWidgetProvider : AppWidgetProvider() {
         const val KEY_MEALS_SUMMARY = "meals_summary"
         const val KEY_NEXT_ITEM = "next_item"
         const val KEY_UPDATED_AT = "updated_at"
+        const val KEY_PROGRESS_PERCENT = "progress_percent"
 
         private const val DEFAULT_TITLE = "VetPocket Today"
         private const val DEFAULT_DOSES_SUMMARY = "0/0 doses"
@@ -53,10 +54,12 @@ class VetPocketWidgetProvider : AppWidgetProvider() {
             val nextItem = prefs.getString(KEY_NEXT_ITEM, DEFAULT_NEXT_ITEM) ?: DEFAULT_NEXT_ITEM
             val updatedAt =
                 prefs.getString(KEY_UPDATED_AT, DEFAULT_UPDATED_AT) ?: DEFAULT_UPDATED_AT
+            val progress = prefs.getInt(KEY_PROGRESS_PERCENT, 0).coerceIn(0, 100)
 
             val views = RemoteViews(context.packageName, R.layout.vetpocket_widget)
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_doses_summary, dosesSummary)
+            views.setProgressBar(R.id.widget_progress, 100, progress, false)
             views.setTextViewText(R.id.widget_meals_summary, mealsSummary)
             views.setTextViewText(R.id.widget_next_item, nextItem)
 

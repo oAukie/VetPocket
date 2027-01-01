@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -155,6 +156,7 @@ Future<void> showFeedingGoalDialog(
 Future<void> showLogCareDialog(
   BuildContext context, {
   String? initialPetId,
+  CareLog? existing,
 }) async {
   final state = context.read<AppState>();
   if (state.pets.isEmpty) {
@@ -164,19 +166,26 @@ Future<void> showLogCareDialog(
     return;
   }
 
-  String petId = initialPetId ?? state.pets.first.id;
-  CareCategory category = CareCategory.pottyWalk;
-  final summaryCtrl = TextEditingController();
-  final notesCtrl = TextEditingController();
+  String petId = existing?.petId ?? initialPetId ?? state.pets.first.id;
+  if (!state.pets.any((p) => p.id == petId)) {
+    petId = state.pets.first.id;
+  }
+  CareCategory category = existing?.category ?? CareCategory.pottyWalk;
+  final summaryCtrl = TextEditingController(text: existing?.summary ?? '');
+  final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+  DateTime loggedAt = existing?.loggedAt ?? DateTime.now();
 
   await showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
-        title: const Text('Log Care / Maintenance'),
+        title: Text(
+          existing == null ? 'Log Care / Maintenance' : 'Edit Care Log',
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: petId,
@@ -211,6 +220,33 @@ Future<void> showLogCareDialog(
                 ),
               ),
               const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final date = await showDatePicker(
+                    context: ctx,
+                    initialDate: loggedAt,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now().add(const Duration(days: 1)),
+                  );
+                  if (date == null || !ctx.mounted) return;
+                  final time = await showTimePicker(
+                    context: ctx,
+                    initialTime: TimeOfDay.fromDateTime(loggedAt),
+                  );
+                  setLocal(() {
+                    loggedAt = DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      time?.hour ?? loggedAt.hour,
+                      time?.minute ?? loggedAt.minute,
+                    );
+                  });
+                },
+                icon: const Icon(Icons.schedule_rounded, size: 17),
+                label: Text(DateFormat('MMM d • h:mm a').format(loggedAt)),
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: notesCtrl,
                 decoration: const InputDecoration(labelText: 'Notes (opt.)'),
@@ -229,11 +265,11 @@ Future<void> showLogCareDialog(
                   ? category.label
                   : summaryCtrl.text.trim();
               await state.saveCareLog(CareLog(
-                id: '',
+                id: existing?.id ?? '',
                 petId: petId,
                 category: category,
                 summary: summary,
-                loggedAt: DateTime.now(),
+                loggedAt: loggedAt,
                 notes: notesCtrl.text.trim(),
               ));
               if (ctx.mounted) Navigator.of(ctx).pop();

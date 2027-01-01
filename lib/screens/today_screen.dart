@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/adherence_heatmap.dart';
 import '../widgets/emergency_card_sheet.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/food_care_dialogs.dart';
 import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/today_customize_sheet.dart';
@@ -117,6 +118,7 @@ class TodayScreen extends StatelessWidget {
     final dueTasks = state.dueOrOverdueCareTasks.where((t) => matchesPet(t.petId)).toList();
     final digest = state.buildWeeklyDigest(petId: activePetId);
     final handledCount = todayItems.where((i) => i.isHandled).length;
+    final streakDays = state.streakDaysForPet(activePetId);
     final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
     final hidden = state.hiddenTodayCards;
 
@@ -132,6 +134,7 @@ class TodayScreen extends StatelessWidget {
               petCount: state.pets.length,
               upcomingCount: upcoming.length,
               alertCount: lowRefills.length + dueVaccines.length + dosageAlerts.length + dueTasks.length,
+              streakDays: streakDays,
             ),
           );
         case 'pet_switcher':
@@ -405,12 +408,49 @@ class TodayScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (state.pets.isNotEmpty) ...[
+                      Builder(
+                        builder: (ctx) {
+                          final targetPetId = activePetId ?? state.pets.first.id;
+                          final lastMeal = state.lastFeedingForPet(targetPetId);
+                          if (lastMeal == null) return const SizedBox.shrink();
+                          final targetPet = state.petById(targetPetId);
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: TextButton.icon(
+                                onPressed: () async {
+                                  await state.repeatLastMeal(targetPetId);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Repeated ${lastMeal.foodName} (${lastMeal.amountLabel}) for ${targetPet?.name ?? 'pet'}',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.replay_rounded, size: 17),
+                                label: Text(
+                                  'Repeat: ${lastMeal.foodName} (${lastMeal.amountLabel})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
           );
         case 'meds':
+          final pendingItems = todayItems.where((i) => !i.isHandled).toList();
+          final doneItems = todayItems.where((i) => i.isHandled).toList();
           return Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Column(
@@ -459,8 +499,8 @@ class TodayScreen extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => const MedFormScreen()),
                     ),
                   )
-                else
-                  ...todayItems.map(
+                else ...[
+                  ...pendingItems.map(
                     (item) => Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _TodayDoseTile(
@@ -469,6 +509,40 @@ class TodayScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (doneItems.isNotEmpty)
+                    Card(
+                      child: Theme(
+                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          initiallyExpanded: pendingItems.isEmpty,
+                          leading: const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.mintSuccess,
+                            size: 20,
+                          ),
+                          title: Text(
+                            'Done today (${doneItems.length})',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                          children: doneItems
+                              .map(
+                                (item) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _TodayDoseTile(
+                                    item: item,
+                                    onSkip: () => _showSkipDialog(context, item),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    ),
+                ],
               ],
             ),
           );
@@ -820,10 +894,11 @@ class TodayScreen extends StatelessWidget {
           ),
         ],
       ),
+      floatingActionButton: const _TodaySpeedDial(),
       body: RefreshIndicator(
         onRefresh: state.reloadAll,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
           children: [
             ...state.todayCardOrder.map(buildSection),
             Row(
@@ -875,12 +950,113 @@ class TodayScreen extends StatelessWidget {
   }
 }
 
+class _TodaySpeedDial extends StatefulWidget {
+  const _TodaySpeedDial();
+
+  @override
+  State<_TodaySpeedDial> createState() => _TodaySpeedDialState();
+}
+
+class _TodaySpeedDialState extends State<_TodaySpeedDial> {
+  bool _open = false;
+
+  void _toggle() => setState(() => _open = !_open);
+
+  @override
+  Widget build(BuildContext context) {
+    final activePetId = context.select<AppState, String?>((s) => s.activePetFilterId);
+    final hasPets = context.select<AppState, bool>((s) => s.pets.isNotEmpty);
+
+    Widget miniItem(IconData icon, String label, VoidCallback onTap) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: FloatingActionButton.extended(
+          heroTag: 'speed_dial_$label',
+          extendedPadding: const EdgeInsets.symmetric(horizontal: 14),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onPressed: () {
+            _toggle();
+            onTap();
+          },
+          icon: Icon(icon, size: 18),
+          label: Text(label, style: const TextStyle(fontSize: 13)),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (_open) ...[
+          miniItem(
+            Icons.restaurant_rounded,
+            'Meal',
+            () => showLogFeedingDialog(context, initialPetId: activePetId),
+          ),
+          miniItem(
+            Icons.water_drop_rounded,
+            'Water',
+            () => showLogWaterDialog(context, initialPetId: activePetId),
+          ),
+          miniItem(
+            Icons.cleaning_services_outlined,
+            'Care',
+            () => showLogCareDialog(context, initialPetId: activePetId),
+          ),
+          miniItem(
+            Icons.medication_rounded,
+            'Med',
+            () {
+              if (!hasPets) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Add a pet first before adding medicine.')),
+                );
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MedFormScreen()),
+              );
+            },
+          ),
+          miniItem(
+            Icons.event_rounded,
+            'Visit',
+            () {
+              if (!hasPets) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Add a pet first before adding a vet visit.')),
+                );
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const VisitFormScreen()),
+              );
+            },
+          ),
+        ],
+        FloatingActionButton(
+          heroTag: 'today_speed_dial_main',
+          tooltip: _open ? 'Close quick log' : 'Quick log',
+          onPressed: _toggle,
+          child: AnimatedRotation(
+            duration: const Duration(milliseconds: 180),
+            turns: _open ? 0.125 : 0,
+            child: const Icon(Icons.add_rounded, size: 28),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _AdherenceHeroCard extends StatelessWidget {
   final int given;
   final int total;
   final int petCount;
   final int upcomingCount;
   final int alertCount;
+  final int streakDays;
 
   const _AdherenceHeroCard({
     required this.given,
@@ -888,11 +1064,13 @@ class _AdherenceHeroCard extends StatelessWidget {
     required this.petCount,
     required this.upcomingCount,
     required this.alertCount,
+    this.streakDays = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cs = Theme.of(context).colorScheme;
     final ratio = total == 0 ? 1.0 : given / total;
     final percent = (ratio * 100).round();
 
@@ -902,7 +1080,7 @@ class _AdherenceHeroCard extends StatelessWidget {
         gradient: LinearGradient(
           colors: isDark
               ? const [Color(0xFF1D4340), Color(0xFF17312E)]
-              : const [AppColors.tealPrimary, AppColors.tealDeep],
+              : [cs.primary, Color.lerp(cs.primary, Colors.black, 0.24)!],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -958,6 +1136,8 @@ class _AdherenceHeroCard extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 6,
                   children: [
+                    if (streakDays > 0)
+                      _MiniMetric(label: 'day streak', value: '🔥 $streakDays'),
                     _MiniMetric(label: 'Pets', value: '$petCount'),
                     _MiniMetric(label: 'Visits', value: '$upcomingCount'),
                     _MiniMetric(label: 'Alerts', value: '$alertCount'),

@@ -5,6 +5,7 @@ import '../services/home_widget_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/update_dialog.dart';
+import '../widgets/whats_new_sheet.dart';
 import 'food_water_screen.dart';
 import 'meds_screen.dart';
 import 'pets_screen.dart';
@@ -26,10 +27,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _handlePendingShortcut();
-      _autoCheckForUpdates();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _handlePendingShortcut();
+      await _maybeShowWhatsNew();
+      await _autoCheckForUpdates();
     });
+  }
+
+  Future<void> _maybeShowWhatsNew() async {
+    if (!mounted) return;
+    final state = context.read<AppState>();
+    if (!state.shouldShowWhatsNew) return;
+    await showWhatsNewSheet(context);
   }
 
   @override

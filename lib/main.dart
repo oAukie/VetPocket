@@ -26,8 +26,14 @@ class VetPocketApp extends StatelessWidget {
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(
+        seedOverride: state.activePetAccentColor,
+        compact: state.compactDensity,
+      ),
+      darkTheme: AppTheme.dark(
+        seedOverride: state.activePetAccentColor,
+        compact: state.compactDensity,
+      ),
       themeMode: state.themeMode,
       home: !state.isInitialized
           ? const _SplashScreen()

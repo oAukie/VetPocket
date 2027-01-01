@@ -39,6 +39,9 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "updateWidget" -> {
                     val args = call.arguments as? Map<*, *>
+                    val progress =
+                        (args?.get(VetPocketWidgetProvider.KEY_PROGRESS_PERCENT) as? Number)?.toInt()
+                            ?: 0
                     val prefs = getSharedPreferences(
                         VetPocketWidgetProvider.PREFS_NAME,
                         Context.MODE_PRIVATE
@@ -68,6 +71,10 @@ class MainActivity : FlutterActivity() {
                             VetPocketWidgetProvider.KEY_UPDATED_AT,
                             (args?.get(VetPocketWidgetProvider.KEY_UPDATED_AT) as? String)
                                 ?: ""
+                        )
+                        .putInt(
+                            VetPocketWidgetProvider.KEY_PROGRESS_PERCENT,
+                            progress.coerceIn(0, 100)
                         )
                         .apply()
 

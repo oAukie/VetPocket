@@ -2,21 +2,19 @@
 
 **VetPocket** is a warm, offline-first Android app for tracking your pets' **medicines**, **dose history**, **vaccinations**, **weights**, **symptoms & photos**, **vet visits**, **expenses**, and **emergency safety info** — distributed directly as a sideloadable APK.
 
-## Current Version: `v0.5.0-beta` (build 27)
+## Current Version: `v0.6.0-beta` (build 33)
 
 VetPocket is currently in **Beta** — all GitHub Releases are titled **`-beta`** and marked **Pre-release** until a full release is explicitly declared.
 
-Completed **`v0.1.0-beta` → `v0.2.0-beta` → `v0.3.0-beta` → `v0.3.1-beta` → `v0.4.0-beta` → `v0.5.0-beta`**! See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+Completed **`v0.1.0-beta` → `v0.2.0-beta` → `v0.3.0-beta` → `v0.3.1-beta` → `v0.4.0-beta` → `v0.5.0-beta` → `v0.6.0-beta`**! See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
-## Feature Highlights (`v0.5.0-beta`)
-- **Customizable Today Dashboard & Pet Switcher Strip** — Show/hide & drag-reorder cards, filter everything by pet with color-accented avatars, and see your **Weekly Care Digest** at a glance.
-- **One-Tap Routine Bundles (`v0.4.3-beta`)** — Group morning/evening meds, meal, water, and care note into a single **Run Now** button.
-- **Flexible Meds, Dose Calendar & Safety (`v0.4.2-beta`)** — Every-other-day, custom Mon–Sun weekdays, tapering plans, monthly given/skipped/missed calendar, **Skip Today** (with reason), **Instant Undo**, and **Travel Time-Zone Shift**.
-- **Sitter Mode, Contacts & Message Templates (`v0.4.3-beta`–`v0.4.4-beta`)** — Focused caregiver view hiding expenses/receipts, PDF Care Pack export, reusable vet/ER/groomer directory (call/email/maps), and one-tap refill/appointment messages.
-- **Care Tasks & Interactive Home Widget (`v0.4.5-beta`)** — Recurring tasks (flea/tick, heartworm, grooming, dental, habitat) + birthday countdowns, plus clickable **`+ Dose` / `+ Meal` / `+ Water`** buttons on the Android home widget.
-- **Biometric Unlock & Auto-Lock (`v0.4.1-beta`)** — Native Android `BiometricPrompt` alongside salted SHA-256 PIN lock with configurable auto-lock timer.
-- **Full `.zip` Media Backups & Global Search (`v0.5.0-beta`)** — Back up and restore JSON data *plus* pet photos, symptom photos, and document vault files (`formatVersion 5`, SQLite `v8`), and search across all records instantly.
-- **Performance & Size Optimizations** — Parallel/targeted DB reloads, 8 SQLite indexes, memoized derived state, downscaled photo thumbnails, smart notification/widget sync, orphaned media cleanup, and R8 shrinking.
+## Feature Highlights (`v0.6.0-beta`)
+- **Floating `+` Speed Dial, Streaks & Auto-Collapse (`v0.5.2-beta`–`v0.5.3-beta`)** — Log meals, water, care, meds, or visits straight from Today, see your consecutive-day **streak badge**, repeat last meal in one tap, and keep remaining doses front and center with an auto-collapsing **Done today** section.
+- **Edit Any Past Log & Universal Undo (`v0.5.1-beta`)** — Tap past meals, water refills, care logs, or doses to edit timestamps, amounts, or notes, with instant Undo bars on delete.
+- **Smarter Pantry & Live Restock (`v0.5.4-beta`)** — See *"~X days left"* right inside Log Meal and restock bags in one tap with optional Expense sync.
+- **Live Per-Pet Theme & Compact Density (`v0.5.5-beta`)** — App accents subtly adapt when filtering by a pet, plus a **Compact / Comfortable** list density toggle in Settings.
+- **Split `arm64-v8a` APKs, Widget v2, Restore Diff & What's New (`v0.6.0-beta`)** — Faster, ~50% smaller `arm64-v8a` APK downloads (universal APK also attached), visual daily **progress bar** on the home widget, backup **Current vs. Backup diff preview**, and an automatic **What's New** sheet after updates.
+- **Customizable Today Dashboard, Routines, Sitter Mode, Contacts, Care Tasks, Vault, Biometric Lock & ZIP Backups** — Everything from `v0.1.0-beta`–`v0.5.0-beta` included offline with zero cloud accounts.
 
 ## Build the Android APK
 
@@ -24,5 +22,5 @@ Completed **`v0.1.0-beta` → `v0.2.0-beta` → `v0.3.0-beta` → `v0.3.1-beta` 
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --build-name=0.5.0-beta --build-number=27
+flutter build apk --release --split-per-abi --target-platform android-arm64 --build-name=0.6.0-beta --build-number=33
 ```

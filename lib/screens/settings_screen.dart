@@ -6,9 +6,11 @@ import '../services/backup_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/restore_diff_dialog.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/today_customize_sheet.dart';
 import '../widgets/update_dialog.dart';
+import '../widgets/whats_new_sheet.dart';
 import 'activity_timeline_screen.dart';
 import 'care_tasks_screen.dart';
 import 'document_vault_screen.dart';
@@ -51,6 +53,12 @@ class SettingsScreen extends StatelessWidget {
     ('0.4.4-beta', 'Vet clinic contacts directory & refill/vet message templates', true),
     ('0.4.5-beta', 'Recurring care tasks, milestones & interactive widget buttons', true),
     ('0.5.0-beta', 'Major beta update: Custom Today, pet switcher, ZIP backup, search & R8', true),
+    ('0.5.1-beta', 'Edit any past meal, water & care log with universal Undo', true),
+    ('0.5.2-beta', 'Floating + Speed Dial & one-tap Repeat Last Meal on Today', true),
+    ('0.5.3-beta', 'Adherence streaks & auto-collapsing Done today list', true),
+    ('0.5.4-beta', 'Live pantry days-left chip & one-tap Restock to Expenses', true),
+    ('0.5.5-beta', 'Live per-pet accent color theme & Compact list density', true),
+    ('0.6.0-beta', 'Major beta update: Split arm64-v8a APKs, Widget v2, Restore Diff & What\'s New', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -207,31 +215,7 @@ class SettingsScreen extends StatelessWidget {
     try {
       final bundle = await BackupService.pickAndReadBackup();
       if (bundle == null || !context.mounted) return;
-      final replace = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Restore Backup?'),
-          content: Text(
-            'Found ${bundle.pets.length} pets, ${bundle.medications.length} meds, '
-            '${bundle.vetVisits.length} visits, and ${bundle.vaccinations.length} vaccines '
-            '(from v${bundle.appVersion}).\n\nReplace current device data with this backup?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: const Text('Cancel'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Merge'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Replace'),
-            ),
-          ],
-        ),
-      );
+      final replace = await showRestoreDiffDialog(context, bundle: bundle);
       if (replace == null || !context.mounted) return;
       await context.read<AppState>().restoreFromBackup(
             bundle,
@@ -861,6 +845,27 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: state.compactDensity,
+                  onChanged: (v) => state.setCompactDensity(v),
+                  secondary: Icon(Icons.view_agenda_outlined, color: cs.primary),
+                  title: const Text('Compact list density'),
+                  subtitle: const Text('Tighter spacing for multi-pet households'),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.auto_awesome_outlined, color: cs.primary),
+                  title: const Text("What's New in v${AppConstants.appVersion}"),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showWhatsNewSheet(context),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 18),
           Text(
             'Help & Data',
@@ -941,7 +946,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (Beta: 0.1.0-beta → 0.5.0-beta)',
+            'Release Roadmap (Beta: 0.1.0-beta → 0.6.0-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

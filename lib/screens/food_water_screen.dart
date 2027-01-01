@@ -28,6 +28,9 @@ Future<void> showLogFeedingDialog(
   }
 
   String petId = existing?.petId ?? initialPetId ?? state.pets.first.id;
+  if (!state.pets.any((p) => p.id == petId)) {
+    petId = state.pets.first.id;
+  }
   MealType mealType = existing?.mealType ?? _defaultMealTypeForNow();
   final foodCtrl = TextEditingController(text: existing?.foodName ?? '');
   final amountCtrl = TextEditingController(
@@ -48,6 +51,55 @@ Future<void> showLogFeedingDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) {
         final supplies = state.foodSuppliesForPet(petId);
+        final effectiveSupplyId =
+            supplies.any((s) => s.id == supplyId) ? supplyId : '';
+        final selectedSupply = effectiveSupplyId.isNotEmpty
+            ? state.foodSupplyById(effectiveSupplyId)
+            : null;
+
+        double dailyGoal = 0.0;
+        if (selectedSupply != null) {
+          final petGoal = state.feedingGoalForPet(petId);
+          if (petGoal.hasFoodGoal &&
+              petGoal.dailyFoodUnit.toLowerCase() ==
+                  selectedSupply.unit.toLowerCase()) {
+            dailyGoal = petGoal.dailyFoodAmount;
+          } else if (selectedSupply.petId.isNotEmpty) {
+            final supplyGoal = state.feedingGoalForPet(selectedSupply.petId);
+            if (supplyGoal.hasFoodGoal &&
+                supplyGoal.dailyFoodUnit.toLowerCase() ==
+                    selectedSupply.unit.toLowerCase()) {
+              dailyGoal = supplyGoal.dailyFoodAmount;
+            }
+          }
+        }
+
+        final typedAmount = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+        final unitMatchesSupply = selectedSupply != null &&
+            unit.toLowerCase() == selectedSupply.unit.toLowerCase();
+        final previewRem = selectedSupply == null
+            ? 0.0
+            : (existing == null && unitMatchesSupply && typedAmount > 0
+                ? (selectedSupply.remainingAmount - typedAmount)
+                    .clamp(0.0, 999999.0)
+                : selectedSupply.remainingAmount);
+        final previewDaysLeft = selectedSupply != null && dailyGoal > 0
+            ? selectedSupply
+                .copyWith(remainingAmount: previewRem)
+                .estimatedDaysLeft(dailyGoal)
+            : null;
+        final previewMealsLeft = selectedSupply != null &&
+                dailyGoal <= 0 &&
+                unitMatchesSupply &&
+                typedAmount > 0
+            ? (previewRem / typedAmount).floor()
+            : null;
+        final isLowAfterMeal = selectedSupply != null &&
+            previewRem <= selectedSupply.lowThreshold;
+
+        String formatAmount(double v) =>
+            v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(1);
+
         return AlertDialog(
           title: Text(existing == null ? 'Log Feeding' : 'Edit Feeding'),
           content: SingleChildScrollView(
@@ -89,7 +141,7 @@ Future<void> showLogFeedingDialog(
                 if (supplies.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
-                    initialValue: supplyId,
+                    initialValue: effectiveSupplyId,
                     decoration: const InputDecoration(
                       labelText: 'From Pantry Supply (auto-subtracts)',
                     ),
@@ -115,6 +167,36 @@ Future<void> showLogFeedingDialog(
                       });
                     },
                   ),
+                  if (selectedSupply != null) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (previewDaysLeft != null)
+                          StatusBadge(
+                            label: '~$previewDaysLeft days left',
+                            tone: isLowAfterMeal
+                                ? BadgeTone.warning
+                                : BadgeTone.info,
+                          )
+                        else if (previewMealsLeft != null)
+                          StatusBadge(
+                            label: '~$previewMealsLeft meals left',
+                            tone: isLowAfterMeal
+                                ? BadgeTone.warning
+                                : BadgeTone.neutral,
+                          ),
+                        StatusBadge(
+                          label:
+                              '${formatAmount(previewRem)} ${selectedSupply.unit} left',
+                          tone: isLowAfterMeal
+                              ? BadgeTone.warning
+                              : BadgeTone.success,
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 10),
                 TextField(
@@ -137,6 +219,7 @@ Future<void> showLogFeedingDialog(
                           labelText: 'Amount *',
                           hintText: 'e.g., 1.5',
                         ),
+                        onChanged: (_) => setLocal(() {}),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -220,7 +303,7 @@ Future<void> showLogFeedingDialog(
                   amount: amount,
                   unit: unit,
                   appetite: appetite,
-                  supplyId: supplyId,
+                  supplyId: effectiveSupplyId,
                   fedAt: fedAt,
                   notes: notesCtrl.text.trim(),
                 ));
@@ -246,10 +329,11 @@ MealType _defaultMealTypeForNow() {
   return MealType.snack;
 }
 
-/// Quick modal dialog to log a water refill, fresh bowl wash, or misting.
+/// Quick modal dialog to log or edit a water refill, fresh bowl wash, or misting.
 Future<void> showLogWaterDialog(
   BuildContext context, {
   String? initialPetId,
+  WaterLog? existing,
 }) async {
   final state = context.read<AppState>();
   if (state.pets.isEmpty) {
@@ -259,20 +343,34 @@ Future<void> showLogWaterDialog(
     return;
   }
 
-  String petId = initialPetId ?? state.pets.first.id;
-  String action = WaterLog.commonActions.first;
-  final ozCtrl = TextEditingController();
-  final notesCtrl = TextEditingController();
-  bool bowlCleaned = false;
+  String petId = existing?.petId ?? initialPetId ?? state.pets.first.id;
+  if (!state.pets.any((p) => p.id == petId)) {
+    petId = state.pets.first.id;
+  }
+  String action = existing?.action ?? WaterLog.commonActions.first;
+  final actionOptions = WaterLog.commonActions.contains(action)
+      ? WaterLog.commonActions
+      : [action, ...WaterLog.commonActions];
+  final ozCtrl = TextEditingController(
+    text: existing?.amountOz != null
+        ? (existing!.amountOz! % 1 == 0
+            ? existing.amountOz!.toInt().toString()
+            : existing.amountOz!.toString())
+        : '',
+  );
+  final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+  bool bowlCleaned = existing?.bowlCleaned ?? false;
+  DateTime loggedAt = existing?.loggedAt ?? DateTime.now();
 
   await showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
-        title: const Text('Log Water Refill'),
+        title: Text(existing == null ? 'Log Water Refill' : 'Edit Water Log'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: petId,
@@ -291,7 +389,7 @@ Future<void> showLogWaterDialog(
               DropdownButtonFormField<String>(
                 initialValue: action,
                 decoration: const InputDecoration(labelText: 'Action'),
-                items: WaterLog.commonActions
+                items: actionOptions
                     .map((a) => DropdownMenuItem(value: a, child: Text(a)))
                     .toList(),
                 onChanged: (v) {
@@ -319,6 +417,34 @@ Future<void> showLogWaterDialog(
                 onChanged: (v) => setLocal(() => bowlCleaned = v ?? false),
                 title: const Text('Bowl cleaned / rinsed'),
               ),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final date = await showDatePicker(
+                    context: ctx,
+                    initialDate: loggedAt,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now().add(const Duration(days: 1)),
+                  );
+                  if (date == null || !ctx.mounted) return;
+                  final time = await showTimePicker(
+                    context: ctx,
+                    initialTime: TimeOfDay.fromDateTime(loggedAt),
+                  );
+                  setLocal(() {
+                    loggedAt = DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      time?.hour ?? loggedAt.hour,
+                      time?.minute ?? loggedAt.minute,
+                    );
+                  });
+                },
+                icon: const Icon(Icons.schedule_rounded, size: 17),
+                label: Text(DateFormat('MMM d • h:mm a').format(loggedAt)),
+              ),
+              const SizedBox(height: 10),
               TextField(
                 controller: notesCtrl,
                 decoration: const InputDecoration(labelText: 'Notes (opt.)'),
@@ -334,12 +460,12 @@ Future<void> showLogWaterDialog(
           FilledButton(
             onPressed: () async {
               await state.saveWaterLog(WaterLog(
-                id: '',
+                id: existing?.id ?? '',
                 petId: petId,
                 action: action,
                 amountOz: double.tryParse(ozCtrl.text.trim()),
                 bowlCleaned: bowlCleaned,
-                loggedAt: DateTime.now(),
+                loggedAt: loggedAt,
                 notes: notesCtrl.text.trim(),
               ));
               if (ctx.mounted) Navigator.of(ctx).pop();
@@ -352,6 +478,113 @@ Future<void> showLogWaterDialog(
   );
   ozCtrl.dispose();
   notesCtrl.dispose();
+}
+
+/// Modal dialog to quickly restock a pantry FoodSupply bag/can/bin (v0.5.4).
+Future<void> showRestockDialog(
+  BuildContext context, {
+  required FoodSupply supply,
+}) async {
+  final state = context.read<AppState>();
+  final amountCtrl = TextEditingController(
+    text: supply.totalAmount % 1 == 0
+        ? supply.totalAmount.toInt().toString()
+        : supply.totalAmount.toString(),
+  );
+  final costCtrl = TextEditingController(
+    text: supply.bagCost != null ? supply.bagCost!.toStringAsFixed(2) : '',
+  );
+  bool alsoLogExpense = supply.bagCost != null && supply.bagCost! > 0;
+
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setLocal) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          title: Text('Restock ${supply.name}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current stock: ${supply.remainingLabel}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'New Amount (${supply.unit}) *',
+                    hintText: supply.totalAmount.toString(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: costCtrl,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Bag / Case Cost (\$ opt.)',
+                    hintText: 'e.g., 42.99',
+                    prefixIcon: Icon(Icons.payments_outlined),
+                  ),
+                  onChanged: (_) => setLocal(() {}),
+                ),
+                const SizedBox(height: 4),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: alsoLogExpense,
+                  onChanged: (v) => setLocal(() => alsoLogExpense = v ?? false),
+                  title: const Text(
+                    'Also log cost to Expenses',
+                    style: TextStyle(fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                final amount = double.tryParse(amountCtrl.text.trim());
+                if (amount == null || amount <= 0) return;
+                final cost = double.tryParse(costCtrl.text.trim());
+                await state.restockFoodSupply(
+                  supply,
+                  amount: amount,
+                  restockCost: cost,
+                  alsoLogExpense: alsoLogExpense && cost != null && cost > 0,
+                );
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context)
+                    ..clearSnackBars()
+                    ..showSnackBar(
+                      SnackBar(content: Text('Restocked ${supply.name}!')),
+                    );
+                }
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Restock'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  amountCtrl.dispose();
+  costCtrl.dispose();
 }
 
 /// Modal dialog to add or edit a pantry FoodSupply bag/can/bin (with v0.2.4
@@ -737,7 +970,25 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                     StatusBadge(label: f.appetite.label, tone: tone),
                                     IconButton(
                                       icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                                      onPressed: () => state.deleteFeedingLog(f.id),
+                                      onPressed: () async {
+                                        final deleted = f;
+                                        await state.deleteFeedingLog(deleted.id);
+                                        if (!context.mounted) return;
+                                        ScaffoldMessenger.of(context)
+                                          ..clearSnackBars()
+                                          ..showSnackBar(
+                                            SnackBar(
+                                              content: Text('Deleted ${deleted.foodName} log'),
+                                              action: SnackBarAction(
+                                                label: 'Undo',
+                                                onPressed: () => state.saveFeedingLog(
+                                                  deleted,
+                                                  deductFromSupply: false,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                      },
                                     ),
                                   ],
                                 ),
@@ -840,7 +1091,26 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                 ),
                                 trailing: IconButton(
                                   icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                                  onPressed: () => state.deleteWaterLog(w.id),
+                                  onPressed: () async {
+                                    final deleted = w;
+                                    await state.deleteWaterLog(deleted.id);
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context)
+                                      ..clearSnackBars()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text('Deleted ${deleted.action} log'),
+                                          action: SnackBarAction(
+                                            label: 'Undo',
+                                            onPressed: () => state.saveWaterLog(deleted),
+                                          ),
+                                        ),
+                                      );
+                                  },
+                                ),
+                                onTap: () => showLogWaterDialog(
+                                  context,
+                                  existing: w,
                                 ),
                               ),
                             ),
@@ -964,22 +1234,31 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.end,
                                         children: [
-                                          TextButton.icon(
-                                            onPressed: () async {
-                                              await state.restockFoodSupply(
-                                                s,
-                                                alsoLogExpense:
-                                                    s.bagCost != null && s.bagCost! > 0,
-                                              );
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(content: Text('Restocked ${s.name}!')),
-                                                );
-                                              }
-                                            },
-                                            icon: const Icon(Icons.refresh_rounded, size: 17),
-                                            label: const Text('Refill to Full'),
-                                          ),
+                                          if (s.isLow)
+                                            FilledButton.tonalIcon(
+                                              onPressed: () => showRestockDialog(
+                                                context,
+                                                supply: s,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.refresh_rounded,
+                                                size: 18,
+                                              ),
+                                              label: const Text('Restock'),
+                                            )
+                                          else
+                                            OutlinedButton.icon(
+                                              onPressed: () => showRestockDialog(
+                                                context,
+                                                supply: s,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.refresh_rounded,
+                                                size: 17,
+                                              ),
+                                              label: const Text('Restock'),
+                                            ),
+                                          const SizedBox(width: 4),
                                           IconButton(
                                             icon: const Icon(Icons.delete_outline_rounded, size: 19),
                                             onPressed: () => state.deleteFoodSupply(s.id),
@@ -1047,7 +1326,26 @@ class _FoodWaterScreenState extends State<FoodWaterScreen> {
                                 ),
                                 trailing: IconButton(
                                   icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                                  onPressed: () => state.deleteCareLog(c.id),
+                                  onPressed: () async {
+                                    final deleted = c;
+                                    await state.deleteCareLog(deleted.id);
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context)
+                                      ..clearSnackBars()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text('Deleted ${deleted.summary} log'),
+                                          action: SnackBarAction(
+                                            label: 'Undo',
+                                            onPressed: () => state.saveCareLog(deleted),
+                                          ),
+                                        ),
+                                      );
+                                  },
+                                ),
+                                onTap: () => showLogCareDialog(
+                                  context,
+                                  existing: c,
                                 ),
                               ),
                             ),

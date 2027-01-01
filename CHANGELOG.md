@@ -2,6 +2,14 @@
 
 > **Status:** VetPocket is currently in **Beta**. All releases remain `-beta` pre-releases until a full release is explicitly declared.
 
+## 0.6.0-beta (build 33) — Major Beta Update (Includes v0.5.1-beta–v0.5.5-beta)
+- **v0.5.1-beta** — Added **Edit Any Past Meal, Water & Care Log** (including Date/Time timestamps) with **Universal Undo** snackbars on delete.
+- **v0.5.2-beta** — Added **Floating `+` Speed Dial** on Today (`Meal`, `Water`, `Care`, `Med`, `Visit`) and one-tap **Repeat Last Meal** directly on the Today Food & Water card.
+- **v0.5.3-beta** — Added **On-Track Adherence Streaks** (`computeStreakDays` chip on Today hero) and **auto-collapsing `"Done today"`** section for completed/skipped doses.
+- **v0.5.4-beta** — Added **live `"~X days left"` pantry chip** inside Log Meal dialog and one-tap **Restock** shortcut with suggested bag amount & expense auto-sync.
+- **v0.5.5-beta** — Added **Live Per-Pet Accent Theme** (filtering by a pet subtly tints app accents to their color tag) and **Compact / Comfortable** list density toggle in Settings.
+- **v0.6.0-beta** — Added **split `arm64-v8a` APK CI builds** alongside universal APK (~50% smaller downloads; auto-updater prefers `arm64-v8a`), **Home Widget v2** (visual daily progress bar + next dose & meal together), **Backup Restore Diff Preview**, and automatic **What's New** sheet after updates.
+
 ## 0.5.0-beta (build 27) — Major Beta Update (Includes v0.4.1-beta–v0.4.5-beta + Optimizations)
 - **v0.4.1-beta** — Added **Biometric Unlock** (native Android `BiometricPrompt`, zero plugins) + configurable **Auto-Lock Timer** (`Manual` / `Immediately` / `1m` / `5m`), **Instant Undo Bar** on dose logs, and **Edit Any Past Dose Log**.
 - **v0.4.2-beta** — Added **Flexible Med Schedules** (every other day, custom Mon–Sun weekdays, tapering notes), **Dose Calendar** (given/skipped/missed monthly view), **"Skip Today" (with reason)**, and **Travel Time-Zone Shift**.

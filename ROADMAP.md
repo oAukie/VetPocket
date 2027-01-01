@@ -46,4 +46,12 @@
 - [x] **Smart notification & widget sync** — Fingerprint dedup skips redundant `cancelAll()`/reschedules and unchanged home-widget updates
 - [x] **Orphaned media cleanup** — Safely deletes replaced/removed pet photos, symptom photos, and vault files when records or pets are deleted
 
+## v0.5.x-beta → v0.6.0-beta
+- [x] **v0.5.1-beta** — Edit Any Past Meal, Water & Care Log + Universal Undo Bars
+- [x] **v0.5.2-beta** — Floating **`+` Speed Dial** on Today (Meal / Water / Care / Med / Visit) + one-tap **Repeat Last Meal** directly on Today's Food & Water card
+- [x] **v0.5.3-beta** — On-Track Adherence Streaks per pet + auto-collapsing **"Done today"** list
+- [x] **v0.5.4-beta** — Smarter Pantry Linking (live *"~X days left"* chip inside Log Meal dialog + one-tap Restock straight to Expenses)
+- [x] **v0.5.5-beta** — Live Per-Pet Accent Color Tint across filtered screens + **Compact / Comfortable** list density toggle for multi-pet households
+- [x] **v0.6.0-beta** — Major Beta Update: Split **`arm64-v8a`** APK builds (~50% smaller downloads with smart auto-updater selection), **Home Widget v2** (visual daily progress bar + next dose & meal), **Backup Restore Diff Preview**, and automatic **What's New** sheet after updates
+
 

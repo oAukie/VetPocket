@@ -88,51 +88,64 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Build release APK
+      - name: Build release APKs (arm64-v8a + universal)
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          flutter build apk --release --split-per-abi --target-platform android-arm64 \
+            --build-name="${{ steps.version.outputs.build_name }}" \
+            --build-number="${{ steps.version.outputs.build_number }}"
           flutter build apk --release \
             --build-name="${{ steps.version.outputs.build_name }}" \
             --build-number="${{ steps.version.outputs.build_number }}"
 
-      - name: Prepare APK artifact
+      - name: Prepare APK artifacts
         id: apk
         shell: bash
         run: |
-          APK_NAME="VetPocket-${{ steps.version.outputs.tag }}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
-          SHA=$(sha256sum "$APK_NAME" | awk '{print $1}')
-          echo "name=${APK_NAME}" >> "$GITHUB_OUTPUT"
-          echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
+          ARM64_NAME="VetPocket-${{ steps.version.outputs.tag }}-arm64-v8a.apk"
+          UNIV_NAME="VetPocket-${{ steps.version.outputs.tag }}.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$ARM64_NAME"
+          cp build/app/outputs/flutter-apk/app-release.apk "$UNIV_NAME"
+          ARM64_SHA=$(sha256sum "$ARM64_NAME" | awk '{print $1}')
+          UNIV_SHA=$(sha256sum "$UNIV_NAME" | awk '{print $1}')
+          echo "arm64_name=${ARM64_NAME}" >> "$GITHUB_OUTPUT"
+          echo "name=${UNIV_NAME}" >> "$GITHUB_OUTPUT"
+          echo "arm64_sha256=${ARM64_SHA}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${UNIV_SHA}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK as workflow artifact
+      - name: Upload APKs as workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.apk.outputs.name }}
-          path: ${{ steps.apk.outputs.name }}
+          name: VetPocket-${{ steps.version.outputs.tag }}-apks
+          path: |
+            ${{ steps.apk.outputs.arm64_name }}
+            ${{ steps.apk.outputs.name }}
 
-      - name: Publish GitHub Release with APK
+      - name: Publish GitHub Release with APKs
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           TAG="${{ steps.version.outputs.tag }}"
+          ARM64_APK="${{ steps.apk.outputs.arm64_name }}"
           APK="${{ steps.apk.outputs.name }}"
+          ARM64_SHA="${{ steps.apk.outputs.arm64_sha256 }}"
           SHA="${{ steps.apk.outputs.sha256 }}"
           PRE_FLAG=""
           if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
             PRE_FLAG="--prerelease"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$ARM64_APK" "$APK" --clobber
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$ARM64_APK" "$APK" \
               --title "VetPocket ${TAG}" \
               $PRE_FLAG \
-              --notes "Download ${APK} below and install on your Android device (signed with VetPocket's permanent release key for smooth in-app updates).
+              --notes "Download ${ARM64_APK} (recommended smaller download for modern Android phones) or ${APK} (universal APK). Signed with VetPocket's permanent release key for smooth in-app updates.
 
-          SHA-256: ${SHA}"
+          SHA-256 (${ARM64_APK}): ${ARM64_SHA}
+          SHA-256 (${APK}): ${SHA}"
           fi

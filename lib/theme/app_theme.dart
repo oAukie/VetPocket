@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 class AppConstants {
   static const String appName = 'VetPocket';
-  static const String appVersion = '0.5.0-beta';
-  static const int buildNumber = 27;
+  static const String appVersion = '0.6.0-beta';
+  static const int buildNumber = 33;
   static const String githubRepo = 'oAukie/VetPocket';
 }
 
@@ -43,22 +43,35 @@ class AppColors {
 }
 
 class AppTheme {
-  static ThemeData light() {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.tealPrimary,
-      brightness: Brightness.light,
-      primary: AppColors.tealPrimary,
-      onPrimary: Colors.white,
-      primaryContainer: AppColors.sageSoft,
-      onPrimaryContainer: AppColors.tealDeep,
-      secondary: AppColors.sageAccent,
-      surface: AppColors.warmSurface,
-      error: AppColors.coralAlert,
-    );
+  static ThemeData light({Color? seedOverride, bool compact = false}) {
+    final hasOverride = seedOverride != null;
+    final primaryColor = seedOverride ?? AppColors.tealPrimary;
+    final colorScheme = hasOverride
+        ? ColorScheme.fromSeed(
+            seedColor: seedOverride,
+            brightness: Brightness.light,
+            surface: AppColors.warmSurface,
+            error: AppColors.coralAlert,
+          )
+        : ColorScheme.fromSeed(
+            seedColor: AppColors.tealPrimary,
+            brightness: Brightness.light,
+            primary: AppColors.tealPrimary,
+            onPrimary: Colors.white,
+            primaryContainer: AppColors.sageSoft,
+            onPrimaryContainer: AppColors.tealDeep,
+            secondary: AppColors.sageAccent,
+            surface: AppColors.warmSurface,
+            error: AppColors.coralAlert,
+          );
+    final accent = colorScheme.primary;
+    final accentDeep = hasOverride ? colorScheme.onPrimaryContainer : AppColors.tealDeep;
+    final accentSoft = hasOverride ? colorScheme.primaryContainer : AppColors.sageSoft;
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
       scaffoldBackgroundColor: AppColors.warmCream,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.warmCream,
@@ -78,9 +91,15 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(compact ? 16 : 20),
           side: const BorderSide(color: Color(0xFFE4ECE9), width: 1),
         ),
+      ),
+      listTileTheme: ListTileThemeData(
+        dense: compact,
+        contentPadding: compact
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+            : null,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -95,52 +114,61 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.tealPrimary, width: 1.6),
+          borderSide: BorderSide(color: primaryColor, width: 1.6),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: compact ? 10 : 14,
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.tealPrimary,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          backgroundColor: accent,
+          foregroundColor: colorScheme.onPrimary,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 16 : 20,
+            vertical: compact ? 10 : 14,
+          ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.tealDeep,
-          side: const BorderSide(color: Color(0xFFBBD2CC)),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          foregroundColor: accentDeep,
+          side: BorderSide(color: hasOverride ? accent.withValues(alpha: 0.45) : const Color(0xFFBBD2CC)),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 18,
+            vertical: compact ? 9 : 13,
+          ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.tealPrimary,
-        foregroundColor: Colors.white,
+        backgroundColor: accent,
+        foregroundColor: colorScheme.onPrimary,
         elevation: 2,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.warmSurface,
         elevation: 0,
-        height: 70,
-        indicatorColor: AppColors.sageSoft,
+        height: compact ? 62 : 70,
+        indicatorColor: accentSoft,
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
             fontSize: 12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? AppColors.tealDeep : const Color(0xFF607471),
+            color: selected ? accentDeep : const Color(0xFF607471),
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: selected ? AppColors.tealPrimary : const Color(0xFF6B7F7C),
+            color: selected ? accent : const Color(0xFF6B7F7C),
             size: 24,
           );
         }),
@@ -157,22 +185,34 @@ class AppTheme {
     );
   }
 
-  static ThemeData dark() {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.sageAccent,
-      brightness: Brightness.dark,
-      primary: const Color(0xFF72C2B2),
-      onPrimary: const Color(0xFF0B2421),
-      primaryContainer: const Color(0xFF1F3D39),
-      onPrimaryContainer: const Color(0xFFB7EAE0),
-      secondary: const Color(0xFF8AC4B4),
-      surface: AppColors.darkSurface,
-      error: const Color(0xFFEF7E7E),
-    );
+  static ThemeData dark({Color? seedOverride, bool compact = false}) {
+    final hasOverride = seedOverride != null;
+    final colorScheme = hasOverride
+        ? ColorScheme.fromSeed(
+            seedColor: seedOverride,
+            brightness: Brightness.dark,
+            surface: AppColors.darkSurface,
+            error: const Color(0xFFEF7E7E),
+          )
+        : ColorScheme.fromSeed(
+            seedColor: AppColors.sageAccent,
+            brightness: Brightness.dark,
+            primary: const Color(0xFF72C2B2),
+            onPrimary: const Color(0xFF0B2421),
+            primaryContainer: const Color(0xFF1F3D39),
+            onPrimaryContainer: const Color(0xFFB7EAE0),
+            secondary: const Color(0xFF8AC4B4),
+            surface: AppColors.darkSurface,
+            error: const Color(0xFFEF7E7E),
+          );
+    final accent = colorScheme.primary;
+    final accentContainer = colorScheme.primaryContainer;
+    final accentOnContainer = colorScheme.onPrimaryContainer;
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
       scaffoldBackgroundColor: AppColors.darkBg,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.darkBg,
@@ -192,9 +232,15 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(compact ? 16 : 20),
           side: const BorderSide(color: Color(0xFF283B39), width: 1),
         ),
+      ),
+      listTileTheme: ListTileThemeData(
+        dense: compact,
+        contentPadding: compact
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+            : null,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -209,52 +255,61 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF72C2B2), width: 1.6),
+          borderSide: BorderSide(color: accent, width: 1.6),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: compact ? 10 : 14,
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF72C2B2),
-          foregroundColor: const Color(0xFF0C2623),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          backgroundColor: accent,
+          foregroundColor: colorScheme.onPrimary,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 16 : 20,
+            vertical: compact ? 10 : 14,
+          ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF9ED8CC),
-          side: const BorderSide(color: Color(0xFF334E4B)),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          foregroundColor: accentOnContainer,
+          side: BorderSide(color: hasOverride ? accent.withValues(alpha: 0.45) : const Color(0xFF334E4B)),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 18,
+            vertical: compact ? 9 : 13,
+          ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: const Color(0xFF72C2B2),
-        foregroundColor: const Color(0xFF0C2623),
+        backgroundColor: accent,
+        foregroundColor: colorScheme.onPrimary,
         elevation: 2,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.darkSurface,
         elevation: 0,
-        height: 70,
-        indicatorColor: const Color(0xFF21423E),
+        height: compact ? 62 : 70,
+        indicatorColor: accentContainer,
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
             fontSize: 12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? const Color(0xFFA8E2D7) : const Color(0xFF8AA19D),
+            color: selected ? accentOnContainer : const Color(0xFF8AA19D),
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: selected ? const Color(0xFF72C2B2) : const Color(0xFF8AA19D),
+            color: selected ? accent : const Color(0xFF8AA19D),
             size: 24,
           );
         }),
