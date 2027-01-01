@@ -226,6 +226,7 @@ class PetDetailScreen extends StatelessWidget {
         'symptom_${DateTime.now().millisecondsSinceEpoch}${p.extension(picked.path)}',
       );
       await File(picked.path).copy(dest);
+      PetAvatar.invalidatePath(dest);
       return dest;
     }
 
@@ -321,16 +322,24 @@ class PetDetailScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (photoPath.isNotEmpty) ...[
+                if (PetAvatar.fileExistsCached(photoPath)) ...[
                   const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.file(
-                      File(photoPath),
-                      height: 110,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
+                  Builder(
+                    builder: (previewCtx) {
+                      final dpr = MediaQuery.devicePixelRatioOf(previewCtx);
+                      final cacheW = (280 * dpr).round().clamp(280, 960);
+                      return ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.file(
+                          File(photoPath),
+                          height: 110,
+                          width: double.infinity,
+                          cacheWidth: cacheW,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ],
@@ -631,44 +640,57 @@ class PetDetailScreen extends StatelessWidget {
                 ),
                 if (dosageAlerts.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.amberSoft,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: AppColors.amberWarn.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
+                  Builder(
+                    builder: (ctx) {
+                      final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                      final titleColor =
+                          isDark ? const Color(0xFFF6BE7D) : const Color(0xFF8C4C0E);
+                      final bodyColor =
+                          isDark ? const Color(0xFFF4D1A6) : const Color(0xFF7D4510);
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF3E2D16) : AppColors.amberSoft,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.amberWarn.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.scale_rounded, color: AppColors.amberWarn, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Weight-Change Dosage Alert',
-                              style: TextStyle(
-                                color: Color(0xFF8C4C0E),
-                                fontWeight: FontWeight.w800,
-                              ),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.scale_rounded,
+                                  color: AppColors.amberWarn,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Weight-Change Dosage Alert',
+                                  style: TextStyle(
+                                    color: titleColor,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
                             ),
+                            const SizedBox(height: 6),
+                            ...dosageAlerts.map((a) => Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(
+                                    '• ${a.message}',
+                                    style: TextStyle(
+                                      color: bodyColor,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                )),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        ...dosageAlerts.map((a) => Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text(
-                                '• ${a.message}',
-                                style: const TextStyle(
-                                  color: Color(0xFF7D4510),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            )),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ],
                 if (pet.hasSafetyFlags) ...[
@@ -1161,16 +1183,26 @@ class PetDetailScreen extends StatelessWidget {
                                   const SizedBox(height: 6),
                                   Text(s.notes, style: const TextStyle(height: 1.35)),
                                 ],
-                                if (s.photoPath.isNotEmpty && File(s.photoPath).existsSync()) ...[
+                                if (PetAvatar.fileExistsCached(s.photoPath)) ...[
                                   const SizedBox(height: 10),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Image.file(
-                                      File(s.photoPath),
-                                      height: 160,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover,
-                                    ),
+                                  Builder(
+                                    builder: (thumbCtx) {
+                                      final dpr = MediaQuery.devicePixelRatioOf(thumbCtx);
+                                      final cardW = (MediaQuery.sizeOf(thumbCtx).width - 60)
+                                          .clamp(160.0, 1200.0);
+                                      final cacheW = (cardW * dpr).round().clamp(160, 1080);
+                                      return ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.file(
+                                          File(s.photoPath),
+                                          height: 160,
+                                          width: double.infinity,
+                                          cacheWidth: cacheW,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ],
                               ],

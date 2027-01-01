@@ -2,6 +2,14 @@
 
 > **Status:** VetPocket is currently in **Beta**. All releases remain `-beta` pre-releases until a full release is explicitly declared.
 
+## 0.7.0-beta (build 39) — Major Beta Update (Includes v0.6.1-beta–v0.6.5-beta)
+- **v0.6.1-beta** — Replaced remaining single-row `reloadAll()` calls across `AppState` with targeted table-scoped SQLite reloads, and fixed `deleteWeightLog` to re-sync `pet.weightKg` to the new latest entry (or clear it when none remain).
+- **v0.6.2-beta** — Added O(1) lookup maps (`_petMap`, `_medMap`, `_feedingGoalMap`, `_foodSupplyMap`), memoized `allDosageAlerts`, `allNutritionAlerts` (hour-bucketed), and `overdueVaccinations`, and eliminated synchronous `File.existsSync()` calls in `build()` via `PetAvatar.fileExistsCached` with DPR-scaled decoding and aspect-ratio preservation.
+- **v0.6.3-beta** — Fixed cold-start `openDatabase` concurrency race, hardened `ALTER TABLE` migrations to ignore only duplicate-column errors, made backup restore / demo load / routine execution / time-zone shift atomic via SQLite batch transactions, fixed 7 dark-mode contrast issues (med safety banner, dosage alert, budget alert, private repo banner, vet answer callout, FAB spinner, heatmap mid-tone), and added defensive empty-pet guards.
+- **v0.6.4-beta** — Added off-main-thread `compute()` JSON backup encode/decode (`encodeBackupAsync` / `decodeBackupAsync`), SQLite `VACUUM` compaction, and **Settings → Storage Health & Optimize** (`StorageHealthService`) to scan and clean unused media files.
+- **v0.6.5-beta** — Added **species-smart quick-add preset chips** (`SpeciesPresets`) inside New Care Task dialogs for all 8 species, and fixed narrow-phone (`360×720`) horizontal overflows on `TodayScreen`.
+- **v0.7.0-beta** — Added comprehensive light/dark `360×720` widget smoke tests covering 15 screens and 3 shared modals plus unit tests for `StorageHealthService`, `SpeciesPresets`, `PetAvatar.fileExistsCached`, and async backup codecs (**69/69 tests passing**).
+
 ## 0.6.0-beta (build 33) — Major Beta Update (Includes v0.5.1-beta–v0.5.5-beta)
 - **v0.5.1-beta** — Added **Edit Any Past Meal, Water & Care Log** (including Date/Time timestamps) with **Universal Undo** snackbars on delete.
 - **v0.5.2-beta** — Added **Floating `+` Speed Dial** on Today (`Meal`, `Water`, `Care`, `Med`, `Visit`) and one-tap **Repeat Last Meal** directly on the Today Food & Water card.

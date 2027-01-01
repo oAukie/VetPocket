@@ -80,7 +80,7 @@ class AdherenceHeatmap extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: entry.value >= 2 ? Colors.white : cs.onSurface,
+                              color: entry.value >= 3 ? Colors.white : cs.onSurface,
                             ),
                           )
                         : null,

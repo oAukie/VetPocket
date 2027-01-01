@@ -26,7 +26,7 @@ class PetAvatar extends StatelessWidget {
     _existsCache.clear();
   }
 
-  bool _fileExists(String path) {
+  static bool fileExistsCached(String path) {
     if (path.isEmpty) return false;
     return _existsCache.putIfAbsent(path, () => File(path).existsSync());
   }
@@ -35,7 +35,7 @@ class PetAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tint = pet.color;
     final radius = BorderRadius.circular(size * 0.34);
-    final hasPhoto = _fileExists(pet.photoPath);
+    final hasPhoto = fileExistsCached(pet.photoPath);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final targetPx = (size * dpr).round().clamp(48, 512);
 

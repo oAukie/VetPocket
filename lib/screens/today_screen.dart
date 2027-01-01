@@ -236,37 +236,61 @@ class TodayScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => DocumentVaultScreen(petId: activePetId),
                           ),
                         ),
-                        icon: const Icon(Icons.folder_outlined, size: 16),
-                        label: Text('Vault (${state.documents.length})'),
+                        icon: const Icon(Icons.folder_outlined, size: 15),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Vault (${state.documents.length})',
+                            maxLines: 1,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => ActivityTimelineScreen(petId: activePetId),
                           ),
                         ),
-                        icon: const Icon(Icons.timeline_rounded, size: 16),
-                        label: const Text('Timeline'),
+                        icon: const Icon(Icons.timeline_rounded, size: 15),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Timeline', maxLines: 1),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => SitterModeScreen(petId: activePetId),
                           ),
                         ),
-                        icon: const Icon(Icons.badge_outlined, size: 16),
-                        label: const Text('Sitter'),
+                        icon: const Icon(Icons.badge_outlined, size: 15),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Sitter', maxLines: 1),
+                        ),
                       ),
                     ),
                   ],
@@ -288,11 +312,13 @@ class TodayScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.playlist_add_check_rounded, color: cs.primary, size: 20),
                         const SizedBox(width: 8),
-                        const Text(
-                          'One-Tap Routines',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        const Expanded(
+                          child: Text(
+                            'One-Tap Routines',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          ),
                         ),
-                        const Spacer(),
                         TextButton(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const RoutinesScreen()),
@@ -353,11 +379,13 @@ class TodayScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.restaurant_rounded, color: cs.primary, size: 20),
                         const SizedBox(width: 8),
-                        const Text(
-                          'Food & Water Today',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        const Expanded(
+                          child: Text(
+                            'Food & Water Today',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          ),
                         ),
-                        const Spacer(),
                         TextButton(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const FoodWaterScreen()),
@@ -395,7 +423,10 @@ class TodayScreen extends StatelessWidget {
                           child: FilledButton.icon(
                             onPressed: () => showLogFeedingDialog(context),
                             icon: const Icon(Icons.restaurant_rounded, size: 17),
-                            label: const Text('Log Meal'),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Log Meal', maxLines: 1),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -403,7 +434,10 @@ class TodayScreen extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: () => showLogWaterDialog(context),
                             icon: const Icon(Icons.water_drop_rounded, size: 17),
-                            label: const Text('Log Water'),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Log Water', maxLines: 1),
+                            ),
                           ),
                         ),
                       ],
@@ -458,13 +492,15 @@ class TodayScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      "Today's Medicines",
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                    Expanded(
+                      child: Text(
+                        "Today's Medicines",
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
                     ),
-                    const Spacer(),
                     if (todayItems.isNotEmpty)
                       Text(
                         '$handledCount/${todayItems.length} done',
@@ -612,9 +648,12 @@ class TodayScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.insights_rounded, color: cs.primary, size: 20),
                         const SizedBox(width: 8),
-                        const Text(
-                          'Weekly Care Digest (7d)',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        const Expanded(
+                          child: Text(
+                            'Weekly Care Digest (7d)',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          ),
                         ),
                       ],
                     ),
@@ -682,32 +721,43 @@ class TodayScreen extends StatelessWidget {
                 if (hasBudgetAlert)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Card(
-                      color: state.currentMonthSpending >= state.monthlyBudget
-                          ? AppColors.coralSoft
-                          : AppColors.amberSoft,
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(
-                          Icons.account_balance_wallet_outlined,
-                          color: state.currentMonthSpending >= state.monthlyBudget
-                              ? AppColors.coralAlert
-                              : AppColors.amberWarn,
-                        ),
-                        title: Text(
-                          state.currentMonthSpending >= state.monthlyBudget
-                              ? 'Monthly budget exceeded'
-                              : 'Approaching monthly budget',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          '\$${state.currentMonthSpending.toStringAsFixed(2)} of \$${state.monthlyBudget.toStringAsFixed(2)} this month',
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const ExpensesScreen()),
-                        ),
-                      ),
+                    child: Builder(
+                      builder: (ctx) {
+                        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                        final exceeded = state.currentMonthSpending >= state.monthlyBudget;
+                        final bg = exceeded
+                            ? (isDark ? const Color(0xFF3E1F1F) : AppColors.coralSoft)
+                            : (isDark ? const Color(0xFF3E2D16) : AppColors.amberSoft);
+                        final fg = exceeded
+                            ? (isDark ? const Color(0xFFF6A6A6) : const Color(0xFF9C2929))
+                            : (isDark ? const Color(0xFFF6BE7D) : const Color(0xFF8C4C0E));
+                        return Card(
+                          color: bg,
+                          child: ListTile(
+                            dense: true,
+                            leading: Icon(
+                              Icons.account_balance_wallet_outlined,
+                              color: exceeded
+                                  ? AppColors.coralAlert
+                                  : AppColors.amberWarn,
+                            ),
+                            title: Text(
+                              exceeded
+                                  ? 'Monthly budget exceeded'
+                                  : 'Approaching monthly budget',
+                              style: TextStyle(fontWeight: FontWeight.w700, color: fg),
+                            ),
+                            subtitle: Text(
+                              '\$${state.currentMonthSpending.toStringAsFixed(2)} of \$${state.monthlyBudget.toStringAsFixed(2)} this month',
+                              style: TextStyle(color: fg),
+                            ),
+                            trailing: Icon(Icons.chevron_right_rounded, color: fg),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const ExpensesScreen()),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 if (state.isBackupOverdue)

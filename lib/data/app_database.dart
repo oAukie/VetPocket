@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -28,12 +30,26 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   Database? _db;
+  Future<Database>? _openFuture;
 
   Future<Database> get database async {
-    if (_db != null) return _db!;
+    final existing = _db;
+    if (existing != null) return existing;
+    final inFlight = _openFuture ??= _openDatabase();
+    try {
+      final db = await inFlight;
+      _db = db;
+      return db;
+    } catch (_) {
+      _openFuture = null;
+      rethrow;
+    }
+  }
+
+  Future<Database> _openDatabase() async {
     final dbPath = await getDatabasesPath();
     final fullPath = p.join(dbPath, dbName);
-    _db = await openDatabase(
+    return openDatabase(
       fullPath,
       version: schemaVersion,
       onConfigure: (db) async {
@@ -59,7 +75,16 @@ class AppDatabase {
         if (oldVersion < 8) await _createV8Tables(db);
       },
     );
-    return _db!;
+  }
+
+  static Future<void> _execAddColumn(Database db, String sql) async {
+    try {
+      await db.execute(sql);
+    } on DatabaseException catch (e) {
+      if (!e.toString().toLowerCase().contains('duplicate column')) {
+        rethrow;
+      }
+    }
   }
 
   static Future<void> _createV1Tables(Database db) async {
@@ -262,12 +287,8 @@ class AppDatabase {
 
   static Future<void> _createV6Tables(Database db) async {
     // Safely add v0.2.4 cost-per-day columns to existing v5 food_supplies tables.
-    try {
-      await db.execute('ALTER TABLE food_supplies ADD COLUMN bag_cost REAL');
-    } catch (_) {}
-    try {
-      await db.execute('ALTER TABLE food_supplies ADD COLUMN opened_at TEXT');
-    } catch (_) {}
+    await _execAddColumn(db, 'ALTER TABLE food_supplies ADD COLUMN bag_cost REAL');
+    await _execAddColumn(db, 'ALTER TABLE food_supplies ADD COLUMN opened_at TEXT');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS feeding_goals (
@@ -294,13 +315,14 @@ class AppDatabase {
   }
 
   static Future<void> _createV7Tables(Database db) async {
-    try {
-      await db.execute("ALTER TABLE pets ADD COLUMN photo_path TEXT NOT NULL DEFAULT ''");
-    } catch (_) {}
-    try {
-      await db.execute(
-          'ALTER TABLE pets ADD COLUMN notifications_muted INTEGER NOT NULL DEFAULT 0');
-    } catch (_) {}
+    await _execAddColumn(
+      db,
+      "ALTER TABLE pets ADD COLUMN photo_path TEXT NOT NULL DEFAULT ''",
+    );
+    await _execAddColumn(
+      db,
+      'ALTER TABLE pets ADD COLUMN notifications_muted INTEGER NOT NULL DEFAULT 0',
+    );
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS pet_documents (
@@ -328,9 +350,7 @@ class AppDatabase {
       'ALTER TABLE dose_logs ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0',
       "ALTER TABLE dose_logs ADD COLUMN skip_reason TEXT NOT NULL DEFAULT ''",
     ]) {
-      try {
-        await db.execute(sql);
-      } catch (_) {}
+      await _execAddColumn(db, sql);
     }
 
     // v0.4.4-beta Vet Clinic & Care Contacts Directory
@@ -742,6 +762,171 @@ class AppDatabase {
       await txn.delete('vet_visits');
       await txn.delete('medications');
       await txn.delete('pets');
+    });
+  }
+
+  /// Rebuilds the SQLite database file to reclaim free pages after large deletes.
+  Future<void> vacuumDatabase() async {
+    final db = await database;
+    await db.execute('VACUUM');
+  }
+
+  /// Returns the current SQLite database file size in bytes (0 if not created yet).
+  Future<int> getDatabaseFileSizeBytes() async {
+    final dbPath = await getDatabasesPath();
+    final fullPath = p.join(dbPath, dbName);
+    final file = File(fullPath);
+    if (!await file.exists()) return 0;
+    return file.length();
+  }
+
+  /// Atomically replaces or merges a full set of records in a single SQLite transaction.
+  Future<void> restoreRecordsAtomic({
+    required bool replaceExisting,
+    List<Pet> pets = const [],
+    List<Medication> medications = const [],
+    List<DoseLog> doseLogs = const [],
+    List<VetVisit> vetVisits = const [],
+    List<Vaccination> vaccinations = const [],
+    List<WeightLog> weightLogs = const [],
+    List<SymptomLog> symptomLogs = const [],
+    List<VisitPrepItem> visitPrepItems = const [],
+    List<ExpenseEntry> expenses = const [],
+    List<FoodSupply> foodSupplies = const [],
+    List<FeedingGoal> feedingGoals = const [],
+    List<FeedingLog> feedingLogs = const [],
+    List<WaterLog> waterLogs = const [],
+    List<CareLog> careLogs = const [],
+    List<PetDocument> documents = const [],
+    List<VetContact> vetContacts = const [],
+    List<CareTask> careTasks = const [],
+    List<RoutineBundle> routineBundles = const [],
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      if (replaceExisting) {
+        batch.delete('routine_bundles');
+        batch.delete('care_tasks');
+        batch.delete('vet_contacts');
+        batch.delete('pet_documents');
+        batch.delete('visit_prep_items');
+        batch.delete('expenses');
+        batch.delete('symptom_logs');
+        batch.delete('weight_logs');
+        batch.delete('vaccinations');
+        batch.delete('care_logs');
+        batch.delete('feeding_goals');
+        batch.delete('feeding_logs');
+        batch.delete('water_logs');
+        batch.delete('food_supplies');
+        batch.delete('dose_logs');
+        batch.delete('vet_visits');
+        batch.delete('medications');
+        batch.delete('pets');
+      }
+      for (final p in pets) {
+        batch.insert('pets', p.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final m in medications) {
+        batch.insert('medications', m.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final l in doseLogs) {
+        batch.insert('dose_logs', l.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final v in vetVisits) {
+        batch.insert('vet_visits', v.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final vac in vaccinations) {
+        batch.insert('vaccinations', vac.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final w in weightLogs) {
+        batch.insert('weight_logs', w.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final s in symptomLogs) {
+        batch.insert('symptom_logs', s.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final item in visitPrepItems) {
+        batch.insert('visit_prep_items', item.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final e in expenses) {
+        batch.insert('expenses', e.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final fs in foodSupplies) {
+        batch.insert('food_supplies', fs.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final g in feedingGoals) {
+        batch.insert('feeding_goals', g.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final f in feedingLogs) {
+        batch.insert('feeding_logs', f.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final wt in waterLogs) {
+        batch.insert('water_logs', wt.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final c in careLogs) {
+        batch.insert('care_logs', c.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final d in documents) {
+        batch.insert('pet_documents', d.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final ct in vetContacts) {
+        batch.insert('vet_contacts', ct.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final t in careTasks) {
+        batch.insert('care_tasks', t.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final rb in routineBundles) {
+        batch.insert('routine_bundles', rb.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  /// Atomically updates multiple medications in one transaction (e.g. Travel Time-Zone Shift).
+  Future<void> upsertMedicationsBatch(List<Medication> medications) async {
+    if (medications.isEmpty) return;
+    final db = await database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final med in medications) {
+        batch.insert(
+          'medications',
+          med.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  /// Atomically executes all database writes for a one-tap RoutineBundle.
+  Future<void> runRoutineAtomic({
+    List<DoseLog> doseLogs = const [],
+    List<Medication> updatedMedications = const [],
+    FeedingLog? feedingLog,
+    WaterLog? waterLog,
+    CareLog? careLog,
+  }) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final log in doseLogs) {
+        batch.insert('dose_logs', log.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final med in updatedMedications) {
+        batch.insert('medications', med.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      if (feedingLog != null) {
+        batch.insert('feeding_logs', feedingLog.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      if (waterLog != null) {
+        batch.insert('water_logs', waterLog.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      if (careLog != null) {
+        batch.insert('care_logs', careLog.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
     });
   }
 }

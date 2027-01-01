@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../services/backup_service.dart';
+import '../services/storage_health_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/pet_avatar.dart';
 import '../widgets/restore_diff_dialog.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/today_customize_sheet.dart';
@@ -59,6 +61,12 @@ class SettingsScreen extends StatelessWidget {
     ('0.5.4-beta', 'Live pantry days-left chip & one-tap Restock to Expenses', true),
     ('0.5.5-beta', 'Live per-pet accent color theme & Compact list density', true),
     ('0.6.0-beta', 'Major beta update: Split arm64-v8a APKs, Widget v2, Restore Diff & What\'s New', true),
+    ('0.6.1-beta', 'Targeted SQLite reloads & deleteWeightLog pet weight sync fix', true),
+    ('0.6.2-beta', 'O(1) lookup maps, memoized alerts & cached DPR thumbnail decoding', true),
+    ('0.6.3-beta', 'Audit hardening: startup DB race, atomic restores & dark-mode fixes', true),
+    ('0.6.4-beta', 'Async isolate backup codecs, SQLite VACUUM & Storage Health tool', true),
+    ('0.6.5-beta', 'Species-smart care task presets & 360px narrow-phone layout polish', true),
+    ('0.7.0-beta', 'Major beta update: Full light/dark screen smoke suite (69/69 tests)', true),
   ];
 
   Future<void> _handleCheckUpdates(BuildContext context) async {
@@ -239,6 +247,149 @@ class SettingsScreen extends StatelessWidget {
     final suffix = h >= 12 ? 'PM' : 'AM';
     final display = h == 0 ? 12 : (h > 12 ? h - 12 : h);
     return '$display:00 $suffix';
+  }
+
+  Future<void> _showStorageHealthDialog(BuildContext context) async {
+    final state = context.read<AppState>();
+    StorageHealthReport? report;
+    int dbBytes = 0;
+    bool busy = true;
+    bool started = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Future<void> load() async {
+            final nextReport = await StorageHealthService.scan(
+              pets: state.pets,
+              symptomLogs: state.symptomLogs,
+              documents: state.documents,
+            );
+            final nextDbBytes = await state.getDatabaseSizeBytes();
+            if (ctx.mounted) {
+              setLocal(() {
+                report = nextReport;
+                dbBytes = nextDbBytes;
+                busy = false;
+              });
+            }
+          }
+
+          if (!started) {
+            started = true;
+            Future.microtask(load);
+          }
+
+          final r = report;
+          return AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.cleaning_services_outlined, size: 22),
+                SizedBox(width: 8),
+                Text('Storage Health'),
+              ],
+            ),
+            content: r == null
+                ? const SizedBox(
+                    height: 96,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'SQLite database: ${StorageHealthService.formatBytes(dbBytes)}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'App media files: ${r.totalFiles} files (${r.totalSizeLabel})',
+                        ),
+                        const SizedBox(height: 10),
+                        for (final folder in r.folders)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              '• ${folder.folderName}: ${folder.fileCount} files (${folder.totalSizeLabel})'
+                              '${folder.orphanedCount > 0 ? ' — ${folder.orphanedCount} unused (${folder.orphanedSizeLabel})' : ''}',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        Text(
+                          r.hasOrphans
+                              ? 'Found ${r.orphanedCount} unused file${r.orphanedCount == 1 ? '' : 's'} (${r.orphanedSizeLabel}) safe to remove.'
+                              : 'All media files are cleanly linked — no unused files found.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: r.hasOrphans
+                                ? AppColors.amberWarn
+                                : AppColors.mintSuccess,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            actions: [
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setLocal(() => busy = true);
+                        final freed = await state.optimizeDatabase();
+                        await load();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                freed > 0
+                                    ? 'Database compacted — freed ${StorageHealthService.formatBytes(freed)}.'
+                                    : 'Database is already compact.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                child: const Text('Optimize DB'),
+              ),
+              if (r != null && r.hasOrphans)
+                FilledButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          setLocal(() => busy = true);
+                          final result = await StorageHealthService.cleanOrphanedFiles(
+                            pets: state.pets,
+                            symptomLogs: state.symptomLogs,
+                            documents: state.documents,
+                          );
+                          PetAvatar.clearCache();
+                          await load();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Removed ${result.deletedCount} unused file${result.deletedCount == 1 ? '' : 's'} (${result.bytesFreedLabel}).',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                  child: const Text('Clean Unused'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -439,56 +590,65 @@ class SettingsScreen extends StatelessWidget {
                     UpdateCheckStatus.authRequired) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.amberSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.amberWarn.withValues(alpha: 0.45),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
+                    child: Builder(
+                      builder: (ctx) {
+                        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                        final titleColor =
+                            isDark ? const Color(0xFFF6BE7D) : const Color(0xFF8C4C0E);
+                        final bodyColor =
+                            isDark ? const Color(0xFFF4D1A6) : const Color(0xFF7D4510);
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF3E2D16) : AppColors.amberSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.amberWarn.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.lock_outline_rounded,
-                                  color: AppColors.amberWarn, size: 18),
-                              SizedBox(width: 6),
+                              Row(
+                                children: [
+                                  const Icon(Icons.lock_outline_rounded,
+                                      color: AppColors.amberWarn, size: 18),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Private GitHub Repo Setup',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: titleColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
                               Text(
-                                'Private GitHub Repo Setup',
+                                'oAukie/VetPocket is private, so GitHub blocks unauthenticated update checks. Either add a read-only fine-grained token below (Contents: Read-only), or make the repo public for zero-setup auto-updates.',
                                 style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                  color: Color(0xFF8C4C0E),
+                                  fontSize: 12,
+                                  color: bodyColor,
+                                  height: 1.35,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  onPressed: () => _showUpdateSourceDialog(context),
+                                  icon: const Icon(Icons.key_rounded, size: 16),
+                                  label: const Text('Set Up Token'),
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'oAukie/VetPocket is private, so GitHub blocks unauthenticated update checks. Either add a read-only fine-grained token below (Contents: Read-only), or make the repo public for zero-setup auto-updates.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF7D4510),
-                              height: 1.35,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              onPressed: () => _showUpdateSourceDialog(context),
-                              icon: const Icon(Icons.key_rounded, size: 16),
-                              label: const Text('Set Up Token'),
-                            ),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -694,6 +854,14 @@ class SettingsScreen extends StatelessWidget {
                   subtitle: const Text('Import records and photos from another phone'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _restoreBackup(context),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(Icons.cleaning_services_outlined, color: cs.primary),
+                  title: const Text('Storage Health & Optimize'),
+                  subtitle: const Text('Scan unused media files & compact SQLite database'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _showStorageHealthDialog(context),
                 ),
                 const Divider(),
                 Padding(
@@ -946,7 +1114,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Release Roadmap (Beta: 0.1.0-beta → 0.6.0-beta)',
+            'Release Roadmap (Beta: 0.1.0-beta → 0.7.0-beta)',
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

@@ -14,6 +14,7 @@ import '../models/pet_document.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/pet_avatar.dart';
 import '../widgets/status_badge.dart';
 
 class DocumentVaultScreen extends StatefulWidget {
@@ -81,7 +82,9 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
     final ext = rawExt.isNotEmpty ? rawExt : '';
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final destPath = p.join(vaultDir.path, 'doc_$stamp$ext');
-    return File(sourcePath).copy(destPath);
+    final copied = await File(sourcePath).copy(destPath);
+    PetAvatar.invalidatePath(copied.path);
+    return copied;
   }
 
   Future<void> _showAddDocumentSheet() async {
@@ -252,6 +255,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
         await f.delete();
       }
     } catch (_) {}
+    PetAvatar.invalidatePath(path);
   }
 
   Future<bool> _showDocumentMetadataDialog({
@@ -263,11 +267,15 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
     required String defaultTitle,
   }) async {
     final state = context.read<AppState>();
+    if (state.pets.isEmpty) return false;
     final titleCtrl = TextEditingController(text: defaultTitle);
     final notesCtrl = TextEditingController();
     DocumentCategory category = _categoryFilter ?? DocumentCategory.other;
     String selectedPetId =
         widget.petId ?? _petFilterId ?? state.pets.first.id;
+    if (!state.pets.any((p) => p.id == selectedPetId)) {
+      selectedPetId = state.pets.first.id;
+    }
     bool didSave = false;
 
     final isImage = mimeType.startsWith('image/');
@@ -278,6 +286,8 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) {
           final cs = Theme.of(ctx).colorScheme;
+          final dpr = MediaQuery.devicePixelRatioOf(ctx);
+          final previewW = (280 * dpr).round().clamp(280, 960);
           return AlertDialog(
             title: const Text('Save Document'),
             content: SingleChildScrollView(
@@ -294,6 +304,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
                           File(filePath),
                           height: 130,
                           width: double.infinity,
+                          cacheWidth: previewW,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
@@ -640,12 +651,12 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _isBusy ? null : _showAddDocumentSheet,
         icon: _isBusy
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onPrimary,
                 ),
               )
             : const Icon(Icons.add_rounded),
@@ -783,9 +794,10 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
           else
             ...filtered.map((doc) {
               final pet = state.petById(doc.petId);
-              final fileExists =
-                  doc.filePath.isNotEmpty && File(doc.filePath).existsSync();
+              final fileExists = PetAvatar.fileExistsCached(doc.filePath);
               final showThumb = doc.isImage && fileExists;
+              final dpr = MediaQuery.devicePixelRatioOf(context);
+              final thumbPx = (56 * dpr).round().clamp(56, 256);
 
               final metaParts = <String>[
                 if (widget.petId == null && pet != null)
@@ -821,6 +833,8 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
                                         File(doc.filePath),
                                         width: 56,
                                         height: 56,
+                                        cacheWidth: thumbPx,
+                                        cacheHeight: thumbPx,
                                         fit: BoxFit.cover,
                                         errorBuilder: (_, _, _) => Icon(
                                           doc.category.icon,

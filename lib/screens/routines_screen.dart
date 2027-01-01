@@ -384,7 +384,9 @@ class _RoutineBundleDialogState extends State<_RoutineBundleDialog> {
     final b = widget.existing;
     final pets = widget.state.pets;
     final hasMatchingPet = b != null && pets.any((p) => p.id == b.petId);
-    _selectedPetId = hasMatchingPet ? b.petId : pets.first.id;
+    _selectedPetId = hasMatchingPet
+        ? b.petId
+        : (pets.isNotEmpty ? pets.first.id : '');
     _timeOfDay = b?.timeOfDay ?? 'morning';
     _selectedMedIds = Set<String>.from(b?.medicationIds ?? const []);
     _includeMeal = b?.includeMeal ?? true;

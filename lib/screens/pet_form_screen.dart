@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../models/pet.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/pet_avatar.dart';
 
 class PetFormScreen extends StatefulWidget {
   final Pet? existing;
@@ -85,6 +86,7 @@ class _PetFormScreenState extends State<PetFormScreen> {
       final ext = p.extension(picked.path).isEmpty ? '.jpg' : p.extension(picked.path);
       final dest = p.join(photosDir.path, 'pet_${DateTime.now().millisecondsSinceEpoch}$ext');
       await File(picked.path).copy(dest);
+      PetAvatar.invalidatePath(dest);
       if (mounted) setState(() => _photoPath = dest);
     } catch (e) {
       if (mounted) {
@@ -195,7 +197,9 @@ class _PetFormScreenState extends State<PetFormScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final hasPhoto = _photoPath.isNotEmpty && File(_photoPath).existsSync();
+    final hasPhoto = PetAvatar.fileExistsCached(_photoPath);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final previewPx = (88 * dpr).round().clamp(88, 512);
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit Pet' : 'Add Pet'),
@@ -230,7 +234,18 @@ class _PetFormScreenState extends State<PetFormScreen> {
                     clipBehavior: Clip.antiAlias,
                     alignment: Alignment.center,
                     child: hasPhoto
-                        ? Image.file(File(_photoPath), width: 88, height: 88, fit: BoxFit.cover)
+                        ? Image.file(
+                            File(_photoPath),
+                            width: 88,
+                            height: 88,
+                            cacheWidth: previewPx,
+                            cacheHeight: previewPx,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Text(
+                              _species.emoji,
+                              style: const TextStyle(fontSize: 42),
+                            ),
+                          )
                         : Text(_species.emoji, style: const TextStyle(fontSize: 42)),
                   ),
                   const SizedBox(height: 8),

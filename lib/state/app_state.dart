@@ -176,12 +176,23 @@ class AppState extends ChangeNotifier {
   List<String> _todayCardOrder = List<String>.from(defaultTodayCardOrder);
   Set<String> _hiddenTodayCards = {};
 
-  // Optimization fingerprints
+  // Optimization fingerprints & caches
   String _lastWidgetFingerprint = '';
   String _lastNotifFingerprint = '';
   List<TodayDoseItem>? _cachedTodaySchedule;
   String? _cachedTodayKey;
   List<ExpenseEntry>? _cachedCombinedExpenses;
+  List<DosageAlert>? _cachedDosageAlerts;
+  List<NutritionAlert>? _cachedNutritionAlerts;
+  String? _cachedNutritionHourKey;
+  List<Vaccination>? _cachedOverdueVaccinations;
+  String? _cachedOverdueVaxKey;
+
+  // O(1) lookup maps rebuilt on collection updates
+  Map<String, Pet> _petMap = const {};
+  Map<String, Medication> _medMap = const {};
+  Map<String, FeedingGoal> _feedingGoalMap = const {};
+  Map<String, FoodSupply> _foodSupplyMap = const {};
 
   // Auto-update
   bool _autoCheckUpdates = true;
@@ -290,6 +301,18 @@ class AppState extends ChangeNotifier {
     _cachedTodaySchedule = null;
     _cachedTodayKey = null;
     _cachedCombinedExpenses = null;
+    _cachedDosageAlerts = null;
+    _cachedNutritionAlerts = null;
+    _cachedNutritionHourKey = null;
+    _cachedOverdueVaccinations = null;
+    _cachedOverdueVaxKey = null;
+  }
+
+  void _rebuildLookupMaps() {
+    _petMap = {for (final p in _pets) p.id: p};
+    _medMap = {for (final m in _medications) m.id: m};
+    _feedingGoalMap = {for (final g in _feedingGoals) g.petId: g};
+    _foodSupplyMap = {for (final s in _foodSupplies) s.id: s};
   }
 
   void setActivePetFilter(String? petId) {
@@ -551,6 +574,7 @@ class AppState extends ChangeNotifier {
         !_pets.any((p) => p.id == _activePetFilterId)) {
       _activePetFilterId = null;
     }
+    _rebuildLookupMaps();
     _invalidateCaches();
     notifyListeners();
     await _syncWidgetSafe();
@@ -711,18 +735,13 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadDemoData() async {
     final bundle = buildSampleData();
-    for (final pet in bundle.pets) {
-      await _db.upsertPet(pet);
-    }
-    for (final med in bundle.medications) {
-      await _db.upsertMedication(med);
-    }
-    for (final log in bundle.doseLogs) {
-      await _db.insertDoseLog(log);
-    }
-    for (final visit in bundle.vetVisits) {
-      await _db.upsertVetVisit(visit);
-    }
+    await _db.restoreRecordsAtomic(
+      replaceExisting: false,
+      pets: bundle.pets,
+      medications: bundle.medications,
+      doseLogs: bundle.doseLogs,
+      vetVisits: bundle.vetVisits,
+    );
     await reloadAll();
     await _syncNotificationsSafe();
   }
@@ -734,19 +753,9 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- Lookups & Computed Health Metrics ----
-  Pet? petById(String id) {
-    for (final p in _pets) {
-      if (p.id == id) return p;
-    }
-    return null;
-  }
+  Pet? petById(String id) => _petMap[id];
 
-  Medication? medicationById(String id) {
-    for (final m in _medications) {
-      if (m.id == id) return m;
-    }
-    return null;
-  }
+  Medication? medicationById(String id) => _medMap[id];
 
   List<Medication> medicationsForPet(String petId) =>
       _medications.where((m) => m.petId == petId).toList();
@@ -774,8 +783,16 @@ class AppState extends ChangeNotifier {
   List<Medication> get lowRefillMedications =>
       _medications.where((m) => m.isLowRefill).toList();
 
-  List<Vaccination> get overdueVaccinations =>
-      _vaccinations.where((v) => v.isOverdue || v.isDueSoon).toList();
+  List<Vaccination> get overdueVaccinations {
+    final key = todayKey;
+    final cached = _cachedOverdueVaccinations;
+    if (cached != null && _cachedOverdueVaxKey == key) return cached;
+    _cachedOverdueVaxKey = key;
+    _cachedOverdueVaccinations = List.unmodifiable(
+      _vaccinations.where((v) => v.isOverdue || v.isDueSoon),
+    );
+    return _cachedOverdueVaccinations!;
+  }
 
   List<VetVisit> get upcomingVisits =>
       _vetVisits.where((v) => v.isUpcoming).toList()
@@ -823,11 +840,14 @@ class AppState extends ChangeNotifier {
       );
 
   List<DosageAlert> get allDosageAlerts {
+    final cached = _cachedDosageAlerts;
+    if (cached != null) return cached;
     final out = <DosageAlert>[];
     for (final pet in _pets) {
       out.addAll(dosageAlertsForPet(pet));
     }
-    return out;
+    _cachedDosageAlerts = List.unmodifiable(out);
+    return _cachedDosageAlerts!;
   }
 
   /// Returns a map of dateKey -> logged dose count over the last [days] days
@@ -956,6 +976,7 @@ class AppState extends ChangeNotifier {
       PetAvatar.invalidatePath(toSave.photoPath);
     }
     _pets = await _db.getPets();
+    _rebuildLookupMaps();
     _invalidateCaches();
     notifyListeners();
     await _syncNotificationsSafe();
@@ -984,6 +1005,7 @@ class AppState extends ChangeNotifier {
     final toSave = med.id.isEmpty ? med.copyWith(id: _uuid.v4()) : med;
     await _db.upsertMedication(toSave);
     _medications = await _db.getMedications();
+    _rebuildLookupMaps();
     _invalidateCaches();
     notifyListeners();
     await _syncNotificationsSafe();
@@ -993,8 +1015,17 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteMedication(String id) async {
     await _db.deleteMedication(id);
-    await reloadAll();
+    final res = await Future.wait<dynamic>([
+      _db.getMedications(),
+      _db.getDoseLogs(limit: 1000),
+    ]);
+    _medications = res[0] as List<Medication>;
+    _doseLogs = res[1] as List<DoseLog>;
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
   }
 
   // ---- Dose Actions (with Skip Today & Travel Time-Zone Shift) ----
@@ -1034,6 +1065,7 @@ class AppState extends ChangeNotifier {
     ]);
     _doseLogs = res[0] as List<DoseLog>;
     _medications = res[1] as List<Medication>;
+    _rebuildLookupMaps();
     _invalidateCaches();
     notifyListeners();
     await _syncNotificationsSafe();
@@ -1064,6 +1096,7 @@ class AppState extends ChangeNotifier {
     ]);
     _doseLogs = res[0] as List<DoseLog>;
     _medications = res[1] as List<Medication>;
+    _rebuildLookupMaps();
     _invalidateCaches();
     notifyListeners();
     await _syncWidgetSafe();
@@ -1088,7 +1121,7 @@ class AppState extends ChangeNotifier {
   /// Shifts all active scheduled medication times by [deltaHours] (Travel Time-Zone Shift).
   Future<int> shiftAllMedicationTimes(int deltaHours) async {
     if (deltaHours == 0) return 0;
-    int shifted = 0;
+    final updated = <Medication>[];
     for (final med in _medications) {
       if (!med.isActive || med.frequency == 'As needed') continue;
       final newTimes = med.scheduleTimes.map((slot) {
@@ -1100,17 +1133,18 @@ class AppState extends ChangeNotifier {
         final nextH = ((h + deltaHours) % 24 + 24) % 24;
         return '${nextH.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
       }).toList();
-      await _db.upsertMedication(med.copyWith(scheduleTimes: newTimes));
-      shifted++;
+      updated.add(med.copyWith(scheduleTimes: newTimes));
     }
-    if (shifted > 0) {
+    if (updated.isNotEmpty) {
+      await _db.upsertMedicationsBatch(updated);
       _medications = await _db.getMedications();
+      _rebuildLookupMaps();
       _invalidateCaches();
       notifyListeners();
       await _syncNotificationsSafe(force: true);
       await _syncWidgetSafe(force: true);
     }
-    return shifted;
+    return updated.length;
   }
 
   Future<void> logAsNeededDose(Medication med, {String note = ''}) async {
@@ -1131,87 +1165,144 @@ class AppState extends ChangeNotifier {
         med.copyWith(remainingDoses: (med.remainingDoses! - 1).clamp(0.0, 99999.0)),
       );
     }
-    await reloadAll();
+    final res = await Future.wait<dynamic>([
+      _db.getDoseLogs(limit: 1000),
+      _db.getMedications(),
+    ]);
+    _doseLogs = res[0] as List<DoseLog>;
+    _medications = res[1] as List<Medication>;
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
   }
 
   // ---- CRUD: Vet Visits ----
   Future<VetVisit> saveVetVisit(VetVisit visit) async {
     final toSave = visit.id.isEmpty ? visit.copyWith(id: _uuid.v4()) : visit;
     await _db.upsertVetVisit(toSave);
-    await reloadAll();
+    _vetVisits = await _db.getVetVisits();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
     return toSave;
   }
 
   Future<void> deleteVetVisit(String id) async {
     await _db.deleteVetVisit(id);
-    await reloadAll();
+    final res = await Future.wait<dynamic>([
+      _db.getVetVisits(),
+      _db.getVisitPrepItems(),
+    ]);
+    _vetVisits = res[0] as List<VetVisit>;
+    _visitPrepItems = res[1] as List<VisitPrepItem>;
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
   }
 
   Future<void> updateVisitStatus(VetVisit visit, VetVisitStatus status) async {
     await _db.upsertVetVisit(visit.copyWith(status: status));
-    await reloadAll();
+    _vetVisits = await _db.getVetVisits();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
   }
 
   // ---- CRUD: Vaccinations (v0.1.2) ----
   Future<void> saveVaccination(Vaccination vaccine) async {
     final toSave = vaccine.id.isEmpty ? vaccine.copyWith(id: _uuid.v4()) : vaccine;
     await _db.upsertVaccination(toSave);
-    await reloadAll();
+    _vaccinations = await _db.getVaccinations();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   Future<void> deleteVaccination(String id) async {
     await _db.deleteVaccination(id);
-    await reloadAll();
+    _vaccinations = await _db.getVaccinations();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   // ---- CRUD: Weight Logs (v0.1.2) ----
   Future<void> saveWeightLog(WeightLog log) async {
     final toSave = log.id.isEmpty ? log.copyWith(id: _uuid.v4()) : log;
     await _db.upsertWeightLog(toSave);
+    _weightLogs = await _db.getWeightLogs();
     // Keep pet's primary weight synced to the latest log
     final pet = petById(toSave.petId);
     if (pet != null) {
-      final logs = await _db.getWeightLogs();
-      final petLogs = logs.where((w) => w.petId == pet.id).toList()
-        ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+      final petLogs = weightLogsForPet(pet.id);
       if (petLogs.isNotEmpty) {
         await _db.upsertPet(pet.copyWith(weightKg: petLogs.last.weightKg));
+        _pets = await _db.getPets();
+        _rebuildLookupMaps();
       }
     }
-    await reloadAll();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   Future<void> deleteWeightLog(String id) async {
+    String? petId;
+    for (final w in _weightLogs) {
+      if (w.id == id) {
+        petId = w.petId;
+        break;
+      }
+    }
     await _db.deleteWeightLog(id);
-    await reloadAll();
+    _weightLogs = await _db.getWeightLogs();
+    // Keep pet's primary weight synced after deleting a log
+    if (petId != null) {
+      final pet = petById(petId);
+      if (pet != null) {
+        final petLogs = weightLogsForPet(petId);
+        final updatedPet = petLogs.isNotEmpty
+            ? pet.copyWith(weightKg: petLogs.last.weightKg)
+            : pet.copyWith(clearWeight: true);
+        await _db.upsertPet(updatedPet);
+        _pets = await _db.getPets();
+        _rebuildLookupMaps();
+      }
+    }
+    _invalidateCaches();
+    notifyListeners();
   }
 
   // ---- CRUD: Symptom Logs (v0.1.3) ----
   Future<void> saveSymptomLog(SymptomLog log) async {
     final toSave = log.id.isEmpty ? log.copyWith(id: _uuid.v4()) : log;
     await _db.upsertSymptomLog(toSave);
-    await reloadAll();
+    _symptomLogs = await _db.getSymptomLogs();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   Future<void> deleteSymptomLog(String id) async {
     await _db.deleteSymptomLog(id);
-    await reloadAll();
+    _symptomLogs = await _db.getSymptomLogs();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   // ---- CRUD: Visit Prep Checklist (v0.1.4) ----
   Future<void> saveVisitPrepItem(VisitPrepItem item) async {
     final toSave = item.id.isEmpty ? item.copyWith(id: _uuid.v4()) : item;
     await _db.upsertVisitPrepItem(toSave);
-    await reloadAll();
+    _visitPrepItems = await _db.getVisitPrepItems();
+    notifyListeners();
   }
 
   Future<void> deleteVisitPrepItem(String id) async {
     await _db.deleteVisitPrepItem(id);
-    await reloadAll();
+    _visitPrepItems = await _db.getVisitPrepItems();
+    notifyListeners();
   }
 
   /// Auto-populates a visit's prep checklist from overdue vaccines, low refills,
@@ -1266,7 +1357,10 @@ class AppState extends ChangeNotifier {
       await addIfNew('${alert.title}: ${alert.message}', 'symptom');
     }
 
-    if (added > 0) await reloadAll();
+    if (added > 0) {
+      _visitPrepItems = await _db.getVisitPrepItems();
+      notifyListeners();
+    }
     return added;
   }
 
@@ -1274,12 +1368,16 @@ class AppState extends ChangeNotifier {
   Future<void> saveExpense(ExpenseEntry entry) async {
     final toSave = entry.id.isEmpty ? entry.copyWith(id: _uuid.v4()) : entry;
     await _db.upsertExpense(toSave);
-    await reloadAll();
+    _expenses = await _db.getExpenses();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   Future<void> deleteExpense(String id) async {
     await _db.deleteExpense(id);
-    await reloadAll();
+    _expenses = await _db.getExpenses();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   // ---- Food, Water & Pantry Supplies (v0.2.1) ----
@@ -1313,12 +1411,7 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  FoodSupply? foodSupplyById(String id) {
-    for (final s in _foodSupplies) {
-      if (s.id == id) return s;
-    }
-    return null;
-  }
+  FoodSupply? foodSupplyById(String id) => _foodSupplyMap[id];
 
   Future<void> saveFeedingLog(
     FeedingLog log, {
@@ -1329,19 +1422,37 @@ class AppState extends ChangeNotifier {
     await _db.upsertFeedingLog(toSave);
 
     // Auto-deduct stock only on new feedings linked to a supply with matching unit.
+    bool deducted = false;
     if (isNew && deductFromSupply && toSave.supplyId.isNotEmpty) {
       final supply = foodSupplyById(toSave.supplyId);
       if (supply != null && supply.unit.toLowerCase() == toSave.unit.toLowerCase()) {
         final nextRem = (supply.remainingAmount - toSave.amount).clamp(0.0, 999999.0);
         await _db.upsertFoodSupply(supply.copyWith(remainingAmount: nextRem));
+        deducted = true;
       }
     }
-    await reloadAll();
+    if (deducted) {
+      final res = await Future.wait<dynamic>([
+        _db.getFeedingLogs(),
+        _db.getFoodSupplies(),
+      ]);
+      _feedingLogs = res[0] as List<FeedingLog>;
+      _foodSupplies = res[1] as List<FoodSupply>;
+      _rebuildLookupMaps();
+    } else {
+      _feedingLogs = await _db.getFeedingLogs();
+    }
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
   }
 
   Future<void> deleteFeedingLog(String id) async {
     await _db.deleteFeedingLog(id);
-    await reloadAll();
+    _feedingLogs = await _db.getFeedingLogs();
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
   }
 
   Future<void> repeatLastMeal(String petId) async {
@@ -1353,12 +1464,18 @@ class AppState extends ChangeNotifier {
   Future<void> saveWaterLog(WaterLog log) async {
     final toSave = log.id.isEmpty ? log.copyWith(id: _uuid.v4()) : log;
     await _db.upsertWaterLog(toSave);
-    await reloadAll();
+    _waterLogs = await _db.getWaterLogs();
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
   }
 
   Future<void> deleteWaterLog(String id) async {
     await _db.deleteWaterLog(id);
-    await reloadAll();
+    _waterLogs = await _db.getWaterLogs();
+    _invalidateCaches();
+    notifyListeners();
+    await _syncWidgetSafe();
   }
 
   Future<void> saveFoodSupply(
@@ -1367,6 +1484,7 @@ class AppState extends ChangeNotifier {
   }) async {
     final toSave = supply.id.isEmpty ? supply.copyWith(id: _uuid.v4()) : supply;
     await _db.upsertFoodSupply(toSave);
+    bool loggedExpense = false;
     if (alsoLogExpense && toSave.bagCost != null && toSave.bagCost! > 0) {
       final expensePetId = toSave.petId.isNotEmpty
           ? toSave.petId
@@ -1381,9 +1499,22 @@ class AppState extends ChangeNotifier {
           date: DateTime.now(),
           notes: toSave.remainingLabel,
         ));
+        loggedExpense = true;
       }
     }
-    await reloadAll();
+    if (loggedExpense) {
+      final res = await Future.wait<dynamic>([
+        _db.getFoodSupplies(),
+        _db.getExpenses(),
+      ]);
+      _foodSupplies = res[0] as List<FoodSupply>;
+      _expenses = res[1] as List<ExpenseEntry>;
+    } else {
+      _foodSupplies = await _db.getFoodSupplies();
+    }
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   Future<void> restockFoodSupply(
@@ -1406,16 +1537,15 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteFoodSupply(String id) async {
     await _db.deleteFoodSupply(id);
-    await reloadAll();
+    _foodSupplies = await _db.getFoodSupplies();
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
   }
 
   // ---- Feeding Goals & Meal Reminders (v0.2.2) ----
-  FeedingGoal feedingGoalForPet(String petId) {
-    for (final g in _feedingGoals) {
-      if (g.petId == petId) return g;
-    }
-    return FeedingGoal(petId: petId);
-  }
+  FeedingGoal feedingGoalForPet(String petId) =>
+      _feedingGoalMap[petId] ?? FeedingGoal(petId: petId);
 
   double todayFoodAmountForPet(String petId, String unit) {
     final norm = unit.trim().toLowerCase();
@@ -1432,8 +1562,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveFeedingGoal(FeedingGoal goal) async {
     await _db.upsertFeedingGoal(goal);
-    await reloadAll();
+    _feedingGoals = await _db.getFeedingGoals();
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
+    await _syncWidgetSafe();
   }
 
   // ---- Appetite & Hydration Shift Alerts (v0.2.3) ----
@@ -1509,15 +1643,22 @@ class AppState extends ChangeNotifier {
   }
 
   List<NutritionAlert> get allNutritionAlerts {
+    final now = DateTime.now();
+    final hourKey = '${todayKey}_${now.hour}';
+    final cached = _cachedNutritionAlerts;
+    if (cached != null && _cachedNutritionHourKey == hourKey) return cached;
     final out = <NutritionAlert>[];
     for (final pet in _pets) {
       out.addAll(computeNutritionAlerts(
         pet: pet,
         feedings: feedingLogsForPet(pet.id),
         waters: waterLogsForPet(pet.id),
+        nowOverride: now,
       ));
     }
-    return out;
+    _cachedNutritionHourKey = hourKey;
+    _cachedNutritionAlerts = List.unmodifiable(out);
+    return _cachedNutritionAlerts!;
   }
 
   // ---- Care & Habitat Maintenance Logs (v0.2.5) ----
@@ -1527,18 +1668,23 @@ class AppState extends ChangeNotifier {
   Future<void> saveCareLog(CareLog log) async {
     final toSave = log.id.isEmpty ? log.copyWith(id: _uuid.v4()) : log;
     await _db.upsertCareLog(toSave);
-    await reloadAll();
+    _careLogs = await _db.getCareLogs();
+    notifyListeners();
   }
 
   Future<void> deleteCareLog(String id) async {
     await _db.deleteCareLog(id);
-    await reloadAll();
+    _careLogs = await _db.getCareLogs();
+    notifyListeners();
   }
 
   // ---- Per-Pet Mute Toggle (v0.3.3-beta) ----
   Future<void> togglePetNotificationsMuted(Pet pet) async {
     await _db.upsertPet(pet.copyWith(notificationsMuted: !pet.notificationsMuted));
-    await reloadAll();
+    _pets = await _db.getPets();
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
     await _syncNotificationsSafe();
   }
 
@@ -1549,13 +1695,15 @@ class AppState extends ChangeNotifier {
   Future<PetDocument> saveDocument(PetDocument doc) async {
     final toSave = doc.id.isEmpty ? doc.copyWith(id: _uuid.v4()) : doc;
     await _db.upsertPetDocument(toSave);
-    await reloadAll();
+    _documents = await _db.getPetDocuments();
+    notifyListeners();
     return toSave;
   }
 
   Future<void> deleteDocument(String id) async {
     await _db.deletePetDocument(id);
-    await reloadAll();
+    _documents = await _db.getPetDocuments();
+    notifyListeners();
   }
 
   // ---- Monthly Budget & Spending (v0.3.6-beta) ----
@@ -1761,7 +1909,12 @@ class AppState extends ChangeNotifier {
   /// Executes a RoutineBundle in one tap: marks bundled due doses given, logs
   /// meal, water refill, and optional care entry, returning a count of actions logged.
   Future<int> runRoutineBundle(RoutineBundle bundle) async {
-    int logged = 0;
+    final doseLogs = <DoseLog>[];
+    final updatedMeds = <Medication>[];
+    FeedingLog? feedingLog;
+    WaterLog? waterLog;
+    CareLog? careLog;
+
     final now = DateTime.now();
     final schedule = todaySchedule;
     for (final medId in bundle.medicationIds) {
@@ -1769,7 +1922,7 @@ class AppState extends ChangeNotifier {
         if (item.medication.id == medId &&
             item.pet.id == bundle.petId &&
             !item.isHandled) {
-          await _db.insertDoseLog(DoseLog(
+          doseLogs.add(DoseLog(
             id: _uuid.v4(),
             medicationId: item.medication.id,
             petId: item.pet.id,
@@ -1780,13 +1933,12 @@ class AppState extends ChangeNotifier {
           ));
           if (item.medication.remainingDoses != null &&
               item.medication.remainingDoses! > 0) {
-            await _db.upsertMedication(
+            updatedMeds.add(
               item.medication.copyWith(
                 remainingDoses: (item.medication.remainingDoses! - 1).clamp(0.0, 99999.0),
               ),
             );
           }
-          logged++;
           break;
         }
       }
@@ -1795,7 +1947,7 @@ class AppState extends ChangeNotifier {
       final mealType = bundle.timeOfDay == 'morning'
           ? MealType.breakfast
           : (bundle.timeOfDay == 'evening' ? MealType.dinner : MealType.other);
-      await _db.upsertFeedingLog(FeedingLog(
+      feedingLog = FeedingLog(
         id: _uuid.v4(),
         petId: bundle.petId,
         mealType: mealType,
@@ -1806,34 +1958,57 @@ class AppState extends ChangeNotifier {
         unit: bundle.defaultFoodUnit,
         fedAt: now,
         notes: 'Routine: ${bundle.name}',
-      ));
-      logged++;
+      );
     }
     if (bundle.includeWater) {
-      await _db.upsertWaterLog(WaterLog(
+      waterLog = WaterLog(
         id: _uuid.v4(),
         petId: bundle.petId,
         action: 'Refilled',
         loggedAt: now,
         notes: 'Routine: ${bundle.name}',
-      ));
-      logged++;
+      );
     }
     if (bundle.includeCare && bundle.careSummary.trim().isNotEmpty) {
-      await _db.upsertCareLog(CareLog(
+      careLog = CareLog(
         id: _uuid.v4(),
         petId: bundle.petId,
         category: CareCategory.other,
         summary: bundle.careSummary.trim(),
         loggedAt: now,
         notes: 'Routine: ${bundle.name}',
-      ));
-      logged++;
+      );
     }
-    if (logged > 0) {
-      await reloadAll();
-      await _syncNotificationsSafe();
-    }
+    final logged = doseLogs.length +
+        (feedingLog != null ? 1 : 0) +
+        (waterLog != null ? 1 : 0) +
+        (careLog != null ? 1 : 0);
+    if (logged == 0) return 0;
+
+    await _db.runRoutineAtomic(
+      doseLogs: doseLogs,
+      updatedMedications: updatedMeds,
+      feedingLog: feedingLog,
+      waterLog: waterLog,
+      careLog: careLog,
+    );
+    final res = await Future.wait<dynamic>([
+      if (doseLogs.isNotEmpty) _db.getDoseLogs(limit: 1000) else Future.value(null),
+      if (updatedMeds.isNotEmpty) _db.getMedications() else Future.value(null),
+      if (feedingLog != null) _db.getFeedingLogs() else Future.value(null),
+      if (waterLog != null) _db.getWaterLogs() else Future.value(null),
+      if (careLog != null) _db.getCareLogs() else Future.value(null),
+    ]);
+    if (res[0] != null) _doseLogs = res[0] as List<DoseLog>;
+    if (res[1] != null) _medications = res[1] as List<Medication>;
+    if (res[2] != null) _feedingLogs = res[2] as List<FeedingLog>;
+    if (res[3] != null) _waterLogs = res[3] as List<WaterLog>;
+    if (res[4] != null) _careLogs = res[4] as List<CareLog>;
+    _rebuildLookupMaps();
+    _invalidateCaches();
+    notifyListeners();
+    await _syncNotificationsSafe();
+    await _syncWidgetSafe();
     return logged;
   }
 
@@ -1940,68 +2115,45 @@ class AppState extends ChangeNotifier {
     BackupBundle bundle, {
     bool replaceExisting = true,
   }) async {
+    await _db.restoreRecordsAtomic(
+      replaceExisting: replaceExisting,
+      pets: bundle.pets,
+      medications: bundle.medications,
+      doseLogs: bundle.doseLogs,
+      vetVisits: bundle.vetVisits,
+      vaccinations: bundle.vaccinations,
+      weightLogs: bundle.weightLogs,
+      symptomLogs: bundle.symptomLogs,
+      visitPrepItems: bundle.visitPrepItems,
+      expenses: bundle.expenses,
+      foodSupplies: bundle.foodSupplies,
+      feedingGoals: bundle.feedingGoals,
+      feedingLogs: bundle.feedingLogs,
+      waterLogs: bundle.waterLogs,
+      careLogs: bundle.careLogs,
+      documents: bundle.documents,
+      vetContacts: bundle.vetContacts,
+      careTasks: bundle.careTasks,
+      routineBundles: bundle.routineBundles,
+    );
     if (replaceExisting) {
-      await _db.clearAllData();
       PetAvatar.clearCache();
-    }
-    for (final p in bundle.pets) {
-      await _db.upsertPet(p);
-    }
-    for (final m in bundle.medications) {
-      await _db.upsertMedication(m);
-    }
-    for (final l in bundle.doseLogs) {
-      await _db.insertDoseLog(l);
-    }
-    for (final v in bundle.vetVisits) {
-      await _db.upsertVetVisit(v);
-    }
-    for (final vac in bundle.vaccinations) {
-      await _db.upsertVaccination(vac);
-    }
-    for (final w in bundle.weightLogs) {
-      await _db.upsertWeightLog(w);
-    }
-    for (final s in bundle.symptomLogs) {
-      await _db.upsertSymptomLog(s);
-    }
-    for (final item in bundle.visitPrepItems) {
-      await _db.upsertVisitPrepItem(item);
-    }
-    for (final e in bundle.expenses) {
-      await _db.upsertExpense(e);
-    }
-    for (final fs in bundle.foodSupplies) {
-      await _db.upsertFoodSupply(fs);
-    }
-    for (final g in bundle.feedingGoals) {
-      await _db.upsertFeedingGoal(g);
-    }
-    for (final f in bundle.feedingLogs) {
-      await _db.upsertFeedingLog(f);
-    }
-    for (final wt in bundle.waterLogs) {
-      await _db.upsertWaterLog(wt);
-    }
-    for (final c in bundle.careLogs) {
-      await _db.upsertCareLog(c);
-    }
-    for (final d in bundle.documents) {
-      await _db.upsertPetDocument(d);
-    }
-    for (final ct in bundle.vetContacts) {
-      await _db.upsertVetContact(ct);
-    }
-    for (final t in bundle.careTasks) {
-      await _db.upsertCareTask(t);
-    }
-    for (final rb in bundle.routineBundles) {
-      await _db.upsertRoutineBundle(rb);
     }
     if (bundle.ownerName.isNotEmpty) {
       await setOwnerProfile(name: bundle.ownerName, usePounds: bundle.usePounds);
     }
     await reloadAll();
     await _syncNotificationsSafe(force: true);
+  }
+
+  /// Returns SQLite database file size in bytes for Storage Health reporting.
+  Future<int> getDatabaseSizeBytes() => _db.getDatabaseFileSizeBytes();
+
+  /// Runs SQLite VACUUM to reclaim free pages and returns bytes freed (clamped >= 0).
+  Future<int> optimizeDatabase() async {
+    final before = await _db.getDatabaseFileSizeBytes();
+    await _db.vacuumDatabase();
+    final after = await _db.getDatabaseFileSizeBytes();
+    return before > after ? (before - after) : 0;
   }
 }

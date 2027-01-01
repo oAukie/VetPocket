@@ -52,6 +52,12 @@
 - [x] **v0.5.3-beta** — On-Track Adherence Streaks per pet + auto-collapsing **"Done today"** list
 - [x] **v0.5.4-beta** — Smarter Pantry Linking (live *"~X days left"* chip inside Log Meal dialog + one-tap Restock straight to Expenses)
 - [x] **v0.5.5-beta** — Live Per-Pet Accent Color Tint across filtered screens + **Compact / Comfortable** list density toggle for multi-pet households
-- [x] **v0.6.0-beta** — Major Beta Update: Split **`arm64-v8a`** APK builds (~50% smaller downloads with smart auto-updater selection), **Home Widget v2** (visual daily progress bar + next dose & meal), **Backup Restore Diff Preview**, and automatic **What's New** sheet after updates
+- [x] **v0.6.0-beta** — Major Beta Update: Split **`arm64-v8a`** APK builds (~65% smaller downloads: 22.1 MB vs 63.2 MB), **Home Widget v2** (visual daily progress bar + next dose & meal), **Backup Restore Diff Preview**, and automatic **What's New** sheet after updates
 
-
+## v0.6.x-beta → v0.7.0-beta
+- [x] **v0.6.1-beta** — Targeted single-table SQLite reloads across all CRUD paths + fixed `deleteWeightLog` syncing `pet.weightKg`
+- [x] **v0.6.2-beta** — O(1) lookup maps (`_petMap`, `_medMap`, `_feedingGoalMap`, `_foodSupplyMap`), memoized health alerts (`allDosageAlerts`, `allNutritionAlerts`, `overdueVaccinations`), and cached DPR-scaled thumbnail decoding with aspect-ratio preservation
+- [x] **v0.6.3-beta** — Audit hardening: memoized `openDatabase` startup future (fixes 18-query cold-start race), duplicate-column-safe `ALTER TABLE` migrations, atomic transaction batching (`restoreRecordsAtomic`, `upsertMedicationsBatch`, `runRoutineAtomic`), 7 dark-mode contrast fixes, and empty-pet async guards
+- [x] **v0.6.4-beta** — Off-main-thread `compute()` JSON backup encode/decode, SQLite `VACUUM` compaction, and **Storage Health & Optimize** dialog in Settings (`StorageHealthService`)
+- [x] **v0.6.5-beta** — Species-smart quick-add care task presets (`SpeciesPresets` for all 8 species) + fixed `139px` `360×720` overflow on `TodayScreen`
+- [x] **v0.7.0-beta** — Major Beta Update: Full light/dark `360×720` widget smoke test suite across 15 screens & 3 shared modals (**69/69 tests passing**, `flutter analyze` 0 issues)

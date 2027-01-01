@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/species_presets.dart';
 import '../models/care_task.dart';
 import '../models/pet.dart';
 import '../state/app_state.dart';
@@ -114,6 +115,56 @@ class _CareTasksScreenState extends State<CareTasksScreen>
                       if (v != null) setLocal(() => petId = v);
                     },
                   ),
+                  if (existing == null && !defaultMilestone) ...[
+                    const SizedBox(height: 10),
+                    Builder(
+                      builder: (_) {
+                        final pet = state.petById(petId);
+                        if (pet == null) return const SizedBox.shrink();
+                        final presets = SpeciesPresets.forSpecies(pet.species).careTaskPresets;
+                        if (presets.isEmpty) return const SizedBox.shrink();
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${pet.species.emoji} Quick presets for ${pet.species.label}',
+                              style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final preset in presets)
+                                  ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    avatar: Icon(preset.category.icon, size: 15),
+                                    label: Text(
+                                      preset.title,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    onPressed: () {
+                                      setLocal(() {
+                                        titleCtrl.text = preset.title;
+                                        category = preset.category;
+                                        intervalDays = preset.intervalDays;
+                                        intervalCtrl.text = '${preset.intervalDays}';
+                                        nextDueAt = DateTime.now()
+                                            .add(Duration(days: preset.intervalDays));
+                                        titleError = null;
+                                      });
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   DropdownButtonFormField<CareTaskCategory>(
                     initialValue: category,

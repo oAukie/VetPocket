@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -182,6 +183,17 @@ class BackupService {
     return BackupBundle.fromJson(map);
   }
 
+  /// Off-main-thread JSON encoding via `compute()` to prevent UI jank on large histories.
+  static Future<String> encodeBackupAsync(BackupBundle bundle) {
+    return compute(_encodeBackupMapIsolate, bundle.toJson());
+  }
+
+  /// Off-main-thread JSON decoding via `compute()` to prevent UI jank on large backups.
+  static Future<BackupBundle> decodeBackupAsync(String rawJson) async {
+    final map = await compute(_decodeBackupToMapIsolate, rawJson);
+    return BackupBundle.fromJson(map);
+  }
+
   /// Encodes a full `.zip` archive containing `backup.json` plus any existing
   /// local media files (pet photos, symptom photos, document vault files).
   static Future<List<int>> encodeZipBytes(BackupBundle bundle) async {
@@ -324,7 +336,7 @@ class BackupService {
     final stamp = DateTime.now().toIso8601String().split('T').first;
     final path = p.join(dir.path, 'vetpocket-backup-$stamp.json');
     final file = File(path);
-    await file.writeAsString(encodeBackup(bundle));
+    await file.writeAsString(await encodeBackupAsync(bundle));
 
     await SharePlus.instance.share(
       ShareParams(
@@ -372,6 +384,23 @@ class BackupService {
       return decodeZipBytes(zipBytes: bytes, targetDocsDir: docs.path);
     }
     final raw = await File(path).readAsString();
-    return decodeBackup(raw);
+    return decodeBackupAsync(raw);
   }
+}
+
+String _encodeBackupMapIsolate(Map<String, dynamic> map) {
+  const encoder = JsonEncoder.withIndent('  ');
+  return encoder.convert(map);
+}
+
+Map<String, dynamic> _decodeBackupToMapIsolate(String rawJson) {
+  final decoded = jsonDecode(rawJson);
+  if (decoded is! Map) {
+    throw const FormatException('Backup file must be a JSON object.');
+  }
+  final map = Map<String, dynamic>.from(decoded);
+  if (map['app'] != AppConstants.appName && !map.containsKey('pets')) {
+    throw const FormatException('This file does not look like a VetPocket backup.');
+  }
+  return map;
 }

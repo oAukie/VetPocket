@@ -19,40 +19,40 @@ class _HighlightItem {
 
 const List<_HighlightItem> _betaHighlights = [
   _HighlightItem(
-    icon: Icons.edit_note_rounded,
-    title: 'Edit past logs & instant Undo',
+    icon: Icons.bolt_rounded,
+    title: 'Faster taps & O(1) lookups',
     subtitle:
-        'Fix any meal, water, care, symptom, or weight entry and undo accidental deletes right away.',
+        'Targeted single-table SQLite reloads, O(1) lookup maps, and memoized health alerts make every log feel instant.',
   ),
   _HighlightItem(
-    icon: Icons.add_circle_outline_rounded,
-    title: 'Floating + Speed Dial & Repeat Last Meal',
+    icon: Icons.image_outlined,
+    title: 'Smooth photos & thumbnails',
     subtitle:
-        'Log faster from anywhere and repeat your pet\'s previous meal in one tap on Today.',
+        'Cached file checks and DPR-scaled decoding keep pet photos, symptom pics, and vault thumbnails buttery smooth.',
   ),
   _HighlightItem(
-    icon: Icons.local_fire_department_rounded,
-    title: 'Adherence streaks & collapsible Done list',
+    icon: Icons.security_rounded,
+    title: 'Atomic restores & DB hardening',
     subtitle:
-        'Track on-track streaks while completed items neatly auto-collapse into "Done today".',
+        'Single-transaction backup restores, startup openDatabase race fix, and off-main-thread JSON backup codecs.',
   ),
   _HighlightItem(
-    icon: Icons.inventory_2_outlined,
-    title: 'Pantry days-left & one-tap Restock',
+    icon: Icons.cleaning_services_outlined,
+    title: 'Storage Health & DB Optimize',
     subtitle:
-        'See live days-remaining chips on food supplies and log restocks straight to Expenses.',
+        'Scan and clean unused local media files and run SQLite VACUUM compaction right from Settings.',
   ),
   _HighlightItem(
-    icon: Icons.palette_outlined,
-    title: 'Per-pet accent themes & Compact density',
+    icon: Icons.pets_rounded,
+    title: 'Species-smart care presets',
     subtitle:
-        'Watch the app tint shift live for each pet and tighten lists with the Compact toggle.',
+        'One-tap preset chips tailored to dogs, cats, birds, reptiles, small pets, fish, and horses when adding tasks.',
   ),
   _HighlightItem(
-    icon: Icons.system_update_rounded,
-    title: 'Faster updates, Widget v2 & Restore preview',
+    icon: Icons.dark_mode_outlined,
+    title: 'Dark-mode & narrow-phone polish',
     subtitle:
-        'Split arm64-v8a APKs, a Home Widget v2 progress bar, and a side-by-side Restore Diff Preview.',
+        'Fixed contrast across alert banners, heatmaps, and FAB spinners plus 360px overflow fixes verified by 69 tests.',
   ),
 ];
 

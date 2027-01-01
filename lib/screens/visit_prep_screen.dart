@@ -286,7 +286,10 @@ class _VisitPrepScreenState extends State<VisitPrepScreen> {
                                     width: double.infinity,
                                     padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
-                                      color: AppColors.sageSoft.withValues(alpha: 0.45),
+                                      color: Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? cs.surfaceContainerHighest
+                                          : AppColors.sageSoft.withValues(alpha: 0.45),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: Text(
